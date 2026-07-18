@@ -1,0 +1,20 @@
+using LiteShot.App.Input;
+
+namespace LiteShot.App.Settings;
+
+public sealed class AppSettings
+{
+    public HotKeySettings HotKey { get; set; } = HotKeySettings.Default;
+
+    public bool StartWithWindows { get; set; }
+
+    public string DefaultSaveFormat { get; set; } = "png";
+
+    public string LastAnnotationColor { get; set; } = "#E53935";
+
+    public double LastLineWidth { get; set; } = 3;
+
+    public double LastFontSize { get; set; } = 24;
+
+    public static AppSettings Default => new();
+}

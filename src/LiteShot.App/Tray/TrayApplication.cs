@@ -1,0 +1,129 @@
+using System.Diagnostics;
+using System.Drawing;
+using System.Windows;
+using LiteShot.App.Capture;
+using LiteShot.App.Diagnostics;
+using LiteShot.App.Input;
+using LiteShot.App.Output;
+using LiteShot.App.Settings;
+using LiteShot.App.Startup;
+using WinForms = System.Windows.Forms;
+
+namespace LiteShot.App.Tray;
+
+public sealed class TrayApplication : IDisposable
+{
+    private readonly string _cacheDirectory;
+    private readonly ClipboardTestImageService _clipboardTestImageService;
+    private readonly ClipboardService _clipboardService;
+    private readonly CacheCleanupService _cacheCleanupService;
+    private readonly ScreenshotCoordinator _captureCoordinator;
+    private readonly AppSettingsStore _settingsStore;
+    private readonly StartupRegistrationService _startupService;
+    private readonly GlobalHotKeyService _hotKeyService;
+    private readonly FileLogger _logger;
+    private readonly WinForms.NotifyIcon _notifyIcon;
+
+    public TrayApplication(
+        string cacheDirectory,
+        ClipboardTestImageService clipboardTestImageService,
+        ClipboardService clipboardService,
+        CacheCleanupService cacheCleanupService,
+        ScreenshotCoordinator captureCoordinator,
+        AppSettingsStore settingsStore,
+        StartupRegistrationService startupService,
+        GlobalHotKeyService hotKeyService,
+        FileLogger logger)
+    {
+        _cacheDirectory = cacheDirectory;
+        _clipboardTestImageService = clipboardTestImageService;
+        _clipboardService = clipboardService;
+        _cacheCleanupService = cacheCleanupService;
+        _captureCoordinator = captureCoordinator;
+        _settingsStore = settingsStore;
+        _startupService = startupService;
+        _hotKeyService = hotKeyService;
+        _logger = logger;
+        _notifyIcon = CreateNotifyIcon();
+        _notifyIcon.Visible = true;
+    }
+
+    public void Dispose()
+    {
+        _notifyIcon.Visible = false;
+        _notifyIcon.ContextMenuStrip?.Dispose();
+        _notifyIcon.Dispose();
+    }
+
+    public void ShowMessage(string title, string message)
+    {
+        _notifyIcon.ShowBalloonTip(1600, title, message, WinForms.ToolTipIcon.Info);
+    }
+
+    private WinForms.NotifyIcon CreateNotifyIcon()
+    {
+        var menu = new WinForms.ContextMenuStrip();
+        menu.Items.Add("\u5F00\u59CB\u622A\u56FE", null, (_, _) => _captureCoordinator.StartCapture());
+        menu.Items.Add("\u8BBE\u7F6E", null, (_, _) => OpenSettings());
+        menu.Items.Add("\u590D\u5236\u6D4B\u8BD5\u56FE\u7247", null, (_, _) => CopyTestImage());
+        menu.Items.Add("\u6253\u5F00\u7F13\u5B58\u76EE\u5F55", null, (_, _) => OpenCacheDirectory());
+        menu.Items.Add(new WinForms.ToolStripSeparator());
+        menu.Items.Add("\u9000\u51FA", null, (_, _) => Application.Current.Shutdown());
+
+        return new WinForms.NotifyIcon
+        {
+            Text = "LiteShot",
+            Icon = SystemIcons.Application,
+            ContextMenuStrip = menu
+        };
+    }
+
+    private void CopyTestImage()
+    {
+        try
+        {
+            var filePath = _clipboardTestImageService.CopyTestImageToClipboard(_clipboardService);
+            _cacheCleanupService.Clean(filePath);
+            ShowMessage("LiteShot", "\u6D4B\u8BD5\u56FE\u7247\u5DF2\u590D\u5236\u5230\u526A\u8D34\u677F\u3002");
+        }
+        catch (Exception ex)
+        {
+            _logger.Error("Copy test image failed.", ex);
+            _notifyIcon.ShowBalloonTip(3000, "LiteShot", "\u590D\u5236\u5931\u8D25\uFF1A" + ex.Message, WinForms.ToolTipIcon.Error);
+        }
+    }
+
+    private void OpenCacheDirectory()
+    {
+        try
+        {
+            Directory.CreateDirectory(_cacheDirectory);
+            Process.Start(new ProcessStartInfo
+            {
+                FileName = _cacheDirectory,
+                UseShellExecute = true
+            });
+        }
+        catch (Exception ex)
+        {
+            _logger.Error("Open cache directory failed.", ex);
+            _notifyIcon.ShowBalloonTip(3000, "LiteShot", "\u65E0\u6CD5\u6253\u5F00\u7F13\u5B58\u76EE\u5F55\uFF1A" + ex.Message, WinForms.ToolTipIcon.Error);
+        }
+    }
+
+    private void OpenSettings()
+    {
+        var window = new SettingsWindow(_settingsStore.Load());
+        if (window.ShowDialog() != true)
+        {
+            return;
+        }
+
+        _settingsStore.Save(window.Settings);
+        _startupService.Reconcile(window.Settings.StartWithWindows);
+        if (!_hotKeyService.Register(window.Settings.HotKey))
+        {
+            _notifyIcon.ShowBalloonTip(3000, "LiteShot", "\u5FEB\u6377\u952E\u6CE8\u518C\u5931\u8D25\uFF0C\u53EF\u80FD\u5DF2\u88AB\u5360\u7528\u3002", WinForms.ToolTipIcon.Warning);
+        }
+    }
+}

@@ -1,0 +1,171 @@
+# Manual Tests
+
+Run these tests on Windows 11 x64 after installing .NET 10 SDK, building, and starting LiteShot.
+
+## Startup And Tray
+
+1. Start LiteShot.
+2. Confirm no main window appears.
+3. Confirm a tray icon appears.
+4. Right-click the tray icon.
+5. Confirm menu items are visible:
+   - `开始截图`
+   - `设置`
+   - `复制测试图片`
+   - `打开缓存目录`
+   - `退出`
+6. Choose `退出`.
+7. Confirm the process exits and the tray icon disappears.
+
+## Single Instance
+
+1. Start LiteShot.
+2. Start LiteShot again.
+3. Confirm a second resident process does not remain.
+4. Confirm the existing instance starts one capture session.
+
+## Settings
+
+1. Open `设置`.
+2. Change the hotkey from `Ctrl+Alt+A` to `Alt+A`.
+3. Save settings.
+4. Restart LiteShot.
+5. Confirm `%LocalAppData%\LiteShot\settings.json` exists.
+6. Confirm `Alt+A` starts capture.
+7. Intentionally corrupt `settings.json`.
+8. Restart LiteShot.
+9. Confirm the app does not crash and falls back to defaults.
+
+## Hotkey Conflict
+
+1. Configure a hotkey known to be used by another app.
+2. Save settings.
+3. Confirm LiteShot shows a clear failure message instead of silently failing.
+
+## File Explorer Paste Test
+
+1. Start LiteShot.
+2. Use `复制测试图片` or finish a real capture.
+3. Open a writable directory in File Explorer.
+4. Press `Ctrl+V`.
+5. Expected result: a PNG file is created in that directory.
+
+## Windows Desktop Paste Test
+
+1. Start LiteShot.
+2. Use `复制测试图片` or finish a real capture.
+3. Focus the Windows desktop.
+4. Press `Ctrl+V`.
+5. Expected result: a PNG file is created on the desktop.
+
+## Paint Or Word Image Paste Test
+
+1. Start LiteShot.
+2. Use `复制测试图片` or finish a real capture.
+3. Open Paint, Word, or another image-aware editor.
+4. Press `Ctrl+V`.
+5. Expected result: the image is inserted.
+
+## Chat App Paste Test
+
+Run at least one of these:
+
+- QQ
+- WeChat
+- Another chat app that supports image paste
+
+Steps:
+
+1. Start LiteShot.
+2. Use `复制测试图片` or finish a real capture.
+3. Focus a chat message input.
+4. Press `Ctrl+V`.
+5. Expected result: the image appears as an image or image attachment.
+
+This test is manual. Do not report it as automatically verified.
+
+## Free Selection
+
+1. Start capture from tray or hotkey.
+2. Drag to create a rectangle.
+3. Confirm the size label shows physical pixel size.
+4. Move the selection.
+5. Resize from each edge and corner.
+6. Drag outside the selection to create a new selection.
+7. Press `Esc` and confirm the capture cancels.
+8. Start capture again and press `Enter`; confirm output is copied.
+
+## Window Snapping
+
+1. Start capture.
+2. Move the mouse over several normal top-level windows before dragging.
+3. Confirm the hovered window is highlighted.
+4. Click the highlighted window.
+5. Confirm the selection matches the window bounds.
+6. Confirm free selection still works for windows that cannot be detected.
+
+## Multi-Monitor And DPI
+
+Test combinations:
+
+- Single display at 100%, 125%, 150%, and 200%.
+- Two displays with the same scaling.
+- Two displays with mixed scaling.
+- Secondary display to the left of the primary display, producing negative X coordinates.
+- Horizontal plus vertical monitor layout.
+
+For each combination:
+
+1. Start capture.
+2. Select on each monitor.
+3. Select across monitor edges only where the UI permits.
+4. Confirm the saved/copied image matches the selected physical pixels.
+5. Change monitor topology during capture and confirm LiteShot cancels safely or remains stable.
+
+## Annotation
+
+1. Create a selection.
+2. Draw a rectangle.
+3. Draw an arrow.
+4. Draw with the pen.
+5. Add Chinese text with an IME.
+6. Add a mosaic block.
+7. Use `Ctrl+Z` and `Ctrl+Y`.
+8. Use `Delete`.
+9. Press `Esc` while editing text and confirm only text editing exits first.
+10. Press `Enter` and confirm the final image contains all remaining annotations.
+
+## Manual Save
+
+1. Create a selection.
+2. Add at least one annotation.
+3. Click `存`.
+4. Choose a path.
+5. Confirm a PNG file is written.
+
+## Startup
+
+1. Open settings.
+2. Enable startup.
+3. Confirm `HKEY_CURRENT_USER\Software\Microsoft\Windows\CurrentVersion\Run` contains `LiteShot`.
+4. Confirm the command includes `--startup`.
+5. Disable startup.
+6. Confirm the registry value is removed.
+7. Start LiteShot with `--startup`.
+8. Confirm no settings window opens and no capture starts automatically.
+
+## Cache And Logs
+
+1. Use `打开缓存目录`.
+2. Confirm the directory is `%LocalAppData%\LiteShot\ClipboardCache\`.
+3. Copy or capture multiple images.
+4. Confirm files are named like `Screenshot_yyyyMMdd_HHmmss_fff.png`.
+5. Confirm recent clipboard-referenced files are not immediately deleted.
+6. Confirm logs are under `%LocalAppData%\LiteShot\Logs\`.
+7. Confirm logs do not contain screenshot content, file content, user text input, or private clipboard data.
+
+## Privacy And Permissions
+
+1. Confirm no administrator prompt appears.
+2. Confirm no network access is required.
+3. Confirm there is no telemetry, upload, cloud sync, OCR, long screenshot, screen recording, screenshot history, AI behavior, plugin system, or global `Ctrl+V` interception.
