@@ -1,5 +1,6 @@
 using System.Text.Json;
 using LiteShot.App.Diagnostics;
+using LiteShot.App.Input;
 
 namespace LiteShot.App.Settings;
 

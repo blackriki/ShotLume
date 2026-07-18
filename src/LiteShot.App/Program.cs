@@ -14,6 +14,8 @@ public static class Program
     [STAThread]
     public static void Main()
     {
+        System.Windows.Forms.Application.SetHighDpiMode(System.Windows.Forms.HighDpiMode.PerMonitorV2);
+
         using var singleInstance = SingleInstanceService.Create("LiteShot");
         if (!singleInstance.IsPrimary)
         {
