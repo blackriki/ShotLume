@@ -80,6 +80,9 @@ public sealed class OverlayWindow : Window
     private bool _creatingSelection;
     private List<Point>? _penPoints;
     private TextBox? _textEditor;
+    private Point _textEditStartDip;
+    private int _textEditStartedTimestamp;
+    private bool _textCompositionActive;
     private SelectionHandle _currentHitHandle = SelectionHandle.None;
 
     public OverlayWindow(ScreenshotSession session, MonitorInfo monitor, WindowHitTestService windowHitTestService)
@@ -144,6 +147,7 @@ public sealed class OverlayWindow : Window
         MouseDown += OnMouseDown;
         MouseMove += OnMouseMove;
         MouseUp += OnMouseUp;
+        PreviewMouseLeftButtonDown += OnPreviewMouseLeftButtonDown;
         PreviewMouseRightButtonDown += OnMouseRightButtonDown;
         KeyDown += OnKeyDown;
         Closed += (_, _) => ClosePropertyPopup();
@@ -350,19 +354,23 @@ public sealed class OverlayWindow : Window
 
     private FrameworkElement CreateIcon(string iconKey)
     {
+        var usesFill = iconKey is "Icon.Mosaic"
+            or "Icon.LineWidth"
+            or "Icon.MosaicSize"
+            or "Icon.Overflow";
         var icon = new ShapePath
         {
             Data = Resource<System.Windows.Media.Geometry>(iconKey),
             Width = Resource<double>("Toolbar.IconSize"),
             Height = Resource<double>("Toolbar.IconSize"),
-            Stretch = Stretch.Uniform,
-            StrokeThickness = 1.7,
+            Stretch = Stretch.None,
+            StrokeThickness = usesFill ? 0 : 1.75,
             StrokeStartLineCap = PenLineCap.Round,
             StrokeEndLineCap = PenLineCap.Round,
             StrokeLineJoin = PenLineJoin.Round,
             SnapsToDevicePixels = true
         };
-        icon.SetBinding(Shape.StrokeProperty, new Binding(nameof(Control.Foreground))
+        icon.SetBinding(usesFill ? Shape.FillProperty : Shape.StrokeProperty, new Binding(nameof(Control.Foreground))
         {
             RelativeSource = new RelativeSource(RelativeSourceMode.FindAncestor, typeof(Control), 1)
         });
@@ -534,6 +542,38 @@ public sealed class OverlayWindow : Window
         _openPropertyButton = null;
     }
 
+    private void OnPreviewMouseLeftButtonDown(object sender, MouseButtonEventArgs e)
+    {
+        if (e.ChangedButton != MouseButton.Left || e.ClickCount < 2)
+        {
+            return;
+        }
+
+        var point = e.GetPosition(this);
+        var cancelledInitialTextClick = TryCancelInitialTextClick(e, point);
+        var hitHandle = HitSelectionHandle(point);
+        var context = new CaptureDoubleClickContext(
+            IsInsideSelection: IsInsideSelection(point),
+            IsUiInput: !cancelledInitialTextClick && IsEditorOrToolbarInput(e.OriginalSource),
+            IsResizeHandle: hitHandle is not (SelectionHandle.None or SelectionHandle.Move),
+            HasPointerInteraction: _dragging
+                || _penPoints is not null
+                || _session.State == ScreenshotSessionState.DrawingAnnotation,
+            HasActiveTextEditor: _textEditor is not null);
+        if (!CaptureDoubleClickCompletion.CanComplete(_session, context))
+        {
+            return;
+        }
+
+        e.Handled = true;
+        CaptureDoubleClickCompletion.TryComplete(_session, context, () =>
+        {
+            ClosePropertyPopup();
+            _penPoints = null;
+            _session.SetPreviewAnnotation(null);
+        });
+    }
+
     private void OnMouseDown(object sender, MouseButtonEventArgs e)
     {
         if (e.ChangedButton != MouseButton.Left)
@@ -560,12 +600,6 @@ public sealed class OverlayWindow : Window
         _session.Log(
             $"MouseDown Tool={_session.Tool} State={_session.State} " +
             $"Point={_dragStartDip.X:F1},{_dragStartDip.Y:F1} Hit={_currentHitHandle}");
-        if (e.ClickCount == 2 && CanCompleteFromDoubleClick(_dragStartDip))
-        {
-            _session.Complete();
-            e.Handled = true;
-            return;
-        }
 
         _selectionAtDragStart = _session.Selection;
         _creatingSelection = false;
@@ -601,7 +635,7 @@ public sealed class OverlayWindow : Window
         {
             if (IsInsideSelection(_dragStartDip))
             {
-                BeginTextEdit(_dragStartDip);
+                BeginTextEdit(_dragStartDip, e.Timestamp);
             }
 
             e.Handled = true;
@@ -968,21 +1002,6 @@ public sealed class OverlayWindow : Window
         UpdateDebugInfo();
     }
 
-    private bool CanCompleteFromDoubleClick(Point point)
-    {
-        if (!_session.CanCompleteFromDoubleClick || !IsInsideSelection(point))
-        {
-            return false;
-        }
-
-        if (AnnotationHitTester.HitTest(_session.Annotations, ToSelectionPoint(point)) is not null)
-        {
-            return false;
-        }
-
-        return HitSelectionHandle(point) == SelectionHandle.Move;
-    }
-
     private void Redraw()
     {
         var selection = _session.Selection;
@@ -1263,6 +1282,8 @@ public sealed class OverlayWindow : Window
         }
 
         return OverlayInputRouting.IsWithin(_toolbarContainer, source)
+            || _propertyPopup.Child is DependencyObject propertyContent
+                && OverlayInputRouting.IsWithin(propertyContent, source)
             || _textEditor is not null
                 && OverlayInputRouting.IsWithin(_textEditor, source);
     }
@@ -1293,7 +1314,7 @@ public sealed class OverlayWindow : Window
         return (T)FindResource(key);
     }
 
-    private void BeginTextEdit(Point point)
+    private void BeginTextEdit(Point point, int timestamp)
     {
         if (_session.Selection is not { } selection || !_session.TryBeginTextEditing())
         {
@@ -1314,12 +1335,57 @@ public sealed class OverlayWindow : Window
             TextWrapping = TextWrapping.Wrap,
             VerticalScrollBarVisibility = ScrollBarVisibility.Auto
         };
+        _textEditStartDip = point;
+        _textEditStartedTimestamp = timestamp;
+        _textCompositionActive = false;
         _textEditor.PreviewKeyDown += OnTextEditorPreviewKeyDown;
+        TextCompositionManager.AddPreviewTextInputStartHandler(
+            _textEditor,
+            OnTextCompositionStarted);
+        TextCompositionManager.AddPreviewTextInputHandler(
+            _textEditor,
+            OnTextCompositionCompleted);
         InputMethod.SetIsInputMethodEnabled(_textEditor, true);
         Canvas.SetLeft(_textEditor, left);
         Canvas.SetTop(_textEditor, top);
         _canvas.Children.Add(_textEditor);
         _textEditor.Focus();
+    }
+
+    private bool TryCancelInitialTextClick(MouseButtonEventArgs e, Point point)
+    {
+        if (_textEditor is null
+            || _session.State != ScreenshotSessionState.EditingText
+            || _textCompositionActive
+            || !string.IsNullOrEmpty(_textEditor.Text)
+            || e.OriginalSource is not DependencyObject source
+            || !OverlayInputRouting.IsWithin(_textEditor, source))
+        {
+            return false;
+        }
+
+        var elapsed = unchecked((uint)(e.Timestamp - _textEditStartedTimestamp));
+        var doubleClickSize = System.Windows.Forms.SystemInformation.DoubleClickSize;
+        var doubleClickWidth = _monitor.Dpi.PhysicalToDipX(doubleClickSize.Width);
+        var doubleClickHeight = _monitor.Dpi.PhysicalToDipY(doubleClickSize.Height);
+        if (elapsed > System.Windows.Forms.SystemInformation.DoubleClickTime
+            || Math.Abs(point.X - _textEditStartDip.X) > doubleClickWidth
+            || Math.Abs(point.Y - _textEditStartDip.Y) > doubleClickHeight)
+        {
+            return false;
+        }
+
+        return FinishTextEdit(commit: false);
+    }
+
+    private void OnTextCompositionStarted(object sender, TextCompositionEventArgs e)
+    {
+        _textCompositionActive = true;
+    }
+
+    private void OnTextCompositionCompleted(object sender, TextCompositionEventArgs e)
+    {
+        _textCompositionActive = false;
     }
 
     private void OnTextEditorPreviewKeyDown(object sender, KeyEventArgs e)
@@ -1348,8 +1414,15 @@ public sealed class OverlayWindow : Window
         var text = _textEditor.Text;
         var origin = ToSelectionPoint(new Point(Canvas.GetLeft(_textEditor), Canvas.GetTop(_textEditor)));
         _textEditor.PreviewKeyDown -= OnTextEditorPreviewKeyDown;
+        TextCompositionManager.RemovePreviewTextInputStartHandler(
+            _textEditor,
+            OnTextCompositionStarted);
+        TextCompositionManager.RemovePreviewTextInputHandler(
+            _textEditor,
+            OnTextCompositionCompleted);
         _canvas.Children.Remove(_textEditor);
         _textEditor = null;
+        _textCompositionActive = false;
         if (commit && !string.IsNullOrWhiteSpace(text))
         {
             _session.AddAnnotation(new TextAnnotation(origin, text, _session.Style));

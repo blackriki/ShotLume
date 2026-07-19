@@ -77,9 +77,9 @@ public sealed class ScreenshotSession
     public bool CanRedo => UndoRedo.CanRedo;
 
     public bool CanCompleteFromDoubleClick =>
-        State == ScreenshotSessionState.RegionReady
-        && Tool == AnnotationTool.Select
-        && SelectedAnnotationId is null;
+        Selection is not null
+        && State is ScreenshotSessionState.RegionReady
+            or ScreenshotSessionState.AnnotationReady;
 
     private bool IsTerminal =>
         State is ScreenshotSessionState.Completing or ScreenshotSessionState.Cancelled;

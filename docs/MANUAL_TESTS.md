@@ -185,7 +185,7 @@ Run this section after every change to the capture overlay.
 9. Return to the select tool, click an annotation, confirm its selection outline appears, and delete it.
 10. Press `Ctrl+Z` and confirm the most recent add or delete operation is undone.
 11. Press `Ctrl+Y` and confirm the undone operation is restored.
-12. With the select tool active, double-click empty space inside the region and confirm capture completes.
+12. Activate select, rectangle, arrow, pen, text, and mosaic in turn; double-click inside the region and confirm capture completes without adding an annotation or text editor.
 13. Repeatedly right-click while editing text, drawing, using a tool, and selecting an annotation; confirm one layer is cancelled at a time and the final right-click exits capture.
 14. Click pen, delete, undo, and redo; confirm none of these actions creates a new capture region.
 15. Move a region containing annotations and confirm annotation coordinates remain fixed relative to the region.
@@ -197,7 +197,7 @@ Run this section at 100%, 125%, 150%, and 200% display scaling.
 
 1. Confirm every capture toolbar command uses a vector icon rather than a single Chinese character.
 2. Hover every icon and confirm its Chinese tooltip is readable and not clipped.
-3. Switch among select, rectangle, arrow, pen, text, and mosaic; confirm the active tool has a blue surface and a 2 DIP bottom indicator.
+3. Switch among select, rectangle, arrow, pen, text, and mosaic; confirm the active tool uses a restrained deep-blue surface and brighter icon without a bottom indicator.
 4. Confirm disabled delete, undo, and redo commands remain visible, do not react to hover, and become clearly enabled when their actions are available.
 5. Confirm the toolbar stays on one 44 DIP-high row with stable button sizes and group separators.
 6. Confirm color swatches stay on one row and only one property popover can be open.

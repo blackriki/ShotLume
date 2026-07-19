@@ -10,11 +10,11 @@
     <SolidColorBrush x:Key="Toolbar.Surface" Color="#202328" />
     <SolidColorBrush x:Key="Toolbar.Hover" Color="#343941" />
     <SolidColorBrush x:Key="Toolbar.Pressed" Color="#46505B" />
-    <SolidColorBrush x:Key="Toolbar.Active" Color="#103F68" />
+    <SolidColorBrush x:Key="Toolbar.Active" Color="#263E52" />
     <SolidColorBrush x:Key="Toolbar.Border" Color="#4A5059" />
     <SolidColorBrush x:Key="Toolbar.Icon" Color="#F5F7FA" />
     <SolidColorBrush x:Key="Toolbar.IconMuted" Color="#858C96" />
-    <SolidColorBrush x:Key="Toolbar.ActiveIcon" Color="#7FC5FF" />
+    <SolidColorBrush x:Key="Toolbar.ActiveIcon" Color="#C6E4FA" />
     <SolidColorBrush x:Key="Toolbar.Focus" Color="#B7DAFF" />
     <SolidColorBrush x:Key="Toolbar.SizeBadge" Color="#E6202328" />
     <SolidColorBrush x:Key="Toolbar.PopupSurface" Color="#F522252A" />

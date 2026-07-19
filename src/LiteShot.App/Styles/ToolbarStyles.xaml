@@ -32,14 +32,6 @@
                                 VerticalAlignment="Center"
                                 RecognizesAccessKey="False" />
                             <Border
-                                x:Name="ActiveIndicator"
-                                Height="2"
-                                Margin="6,0,6,2"
-                                VerticalAlignment="Bottom"
-                                Background="{DynamicResource Accent.Selection}"
-                                CornerRadius="1"
-                                Visibility="Collapsed" />
-                            <Border
                                 x:Name="FocusRing"
                                 Margin="2"
                                 BorderBrush="{DynamicResource Toolbar.Focus}"
@@ -56,7 +48,6 @@
                         <Trigger Property="Tag" Value="Active">
                             <Setter TargetName="Chrome" Property="Background" Value="{DynamicResource Toolbar.Active}" />
                             <Setter Property="Foreground" Value="{DynamicResource Toolbar.ActiveIcon}" />
-                            <Setter TargetName="ActiveIndicator" Property="Visibility" Value="Visible" />
                         </Trigger>
                         <Trigger Property="IsPressed" Value="True">
                             <Setter TargetName="Chrome" Property="Background" Value="{DynamicResource Toolbar.Pressed}" />
@@ -67,7 +58,6 @@
                         <Trigger Property="IsEnabled" Value="False">
                             <Setter TargetName="Chrome" Property="Background" Value="Transparent" />
                             <Setter Property="Foreground" Value="{DynamicResource Toolbar.IconMuted}" />
-                            <Setter TargetName="ActiveIndicator" Property="Visibility" Value="Collapsed" />
                         </Trigger>
                     </ControlTemplate.Triggers>
                 </ControlTemplate>

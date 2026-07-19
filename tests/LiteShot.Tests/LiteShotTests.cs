@@ -319,18 +319,167 @@ public sealed class ScreenshotSessionTests
         Assert.AreEqual(localBounds, annotation.Rect);
     }
 
-    [TestMethod]
-    public void DoubleClickCompletionIsRestrictedByStateAndTool()
+    [DataTestMethod]
+    [DataRow(AnnotationTool.Select)]
+    [DataRow(AnnotationTool.Rectangle)]
+    [DataRow(AnnotationTool.Arrow)]
+    [DataRow(AnnotationTool.Pen)]
+    [DataRow(AnnotationTool.Text)]
+    [DataRow(AnnotationTool.Mosaic)]
+    public void DoubleClickInsideSelectionCompletesForEveryIdleTool(AnnotationTool tool)
     {
         var session = CreateReadySession();
-        Assert.IsTrue(session.CanCompleteFromDoubleClick);
+        session.Tool = tool;
+        var annotationCount = session.Annotations.Items.Count;
+        var completed = false;
+        session.Completed += (_, _) => completed = true;
 
+        var result = CaptureDoubleClickCompletion.TryComplete(
+            session,
+            ValidDoubleClick(),
+            static () => { });
+
+        Assert.IsTrue(result);
+        Assert.IsTrue(completed);
+        Assert.AreEqual(ScreenshotSessionState.Completing, session.State);
+        Assert.AreEqual(annotationCount, session.Annotations.Items.Count);
+    }
+
+    [TestMethod]
+    public void DoubleClickClearsTransientInputBeforeCompletion()
+    {
+        var session = CreateReadySession();
         session.Tool = AnnotationTool.Rectangle;
-        Assert.IsFalse(session.CanCompleteFromDoubleClick);
-        session.Tool = AnnotationTool.Select;
-        Assert.IsTrue(session.TryBeginRegionAdjustment(SelectionHandle.Move));
-        Assert.IsFalse(session.CanCompleteFromDoubleClick);
-        Assert.IsFalse(session.Complete());
+        var transientInputCleared = false;
+        session.Completed += (_, _) => Assert.IsTrue(transientInputCleared);
+
+        var result = CaptureDoubleClickCompletion.TryComplete(
+            session,
+            ValidDoubleClick(),
+            () =>
+            {
+                transientInputCleared = true;
+                session.SetPreviewAnnotation(null);
+            });
+
+        Assert.IsTrue(result);
+        Assert.IsTrue(transientInputCleared);
+        Assert.IsNull(session.PreviewAnnotation);
+        Assert.AreEqual(0, session.Annotations.Items.Count);
+    }
+
+    [DataTestMethod]
+    [DataRow("Toolbar")]
+    [DataRow("PropertyPopup")]
+    public void DoubleClickOnToolbarOrPropertyPopupDoesNotComplete(string source)
+    {
+        var session = CreateReadySession();
+        var context = ValidDoubleClick() with { IsUiInput = true };
+
+        Assert.IsFalse(CaptureDoubleClickCompletion.TryComplete(
+            session,
+            context,
+            () => Assert.Fail($"{source} input must not prepare completion.")));
+        Assert.AreEqual(ScreenshotSessionState.RegionReady, session.State);
+    }
+
+    [TestMethod]
+    public void DoubleClickWhileEditingTextDoesNotComplete()
+    {
+        var session = CreateReadySession();
+        session.Tool = AnnotationTool.Text;
+        Assert.IsTrue(session.TryBeginTextEditing());
+
+        var context = ValidDoubleClick() with { HasActiveTextEditor = true };
+        Assert.IsFalse(CaptureDoubleClickCompletion.TryComplete(
+            session,
+            context,
+            static () => { }));
+        Assert.AreEqual(ScreenshotSessionState.EditingText, session.State);
+    }
+
+    [DataTestMethod]
+    [DataRow(SelectionHandle.Move, ScreenshotSessionState.MovingRegion)]
+    [DataRow(SelectionHandle.Right, ScreenshotSessionState.ResizingRegion)]
+    public void DoubleClickWhileMovingOrResizingDoesNotComplete(
+        SelectionHandle handle,
+        ScreenshotSessionState expectedState)
+    {
+        var session = CreateReadySession();
+        Assert.IsTrue(session.TryBeginRegionAdjustment(handle));
+        Assert.AreEqual(expectedState, session.State);
+
+        Assert.IsFalse(CaptureDoubleClickCompletion.TryComplete(
+            session,
+            ValidDoubleClick() with { HasPointerInteraction = true },
+            static () => { }));
+        Assert.AreEqual(expectedState, session.State);
+    }
+
+    [TestMethod]
+    public void DoubleClickWhileDrawingDoesNotComplete()
+    {
+        var session = CreateReadySession();
+        session.Tool = AnnotationTool.Pen;
+        Assert.IsTrue(session.TryBeginAnnotation());
+
+        Assert.IsFalse(CaptureDoubleClickCompletion.TryComplete(
+            session,
+            ValidDoubleClick() with { HasPointerInteraction = true },
+            static () => { }));
+        Assert.AreEqual(ScreenshotSessionState.DrawingAnnotation, session.State);
+    }
+
+    [TestMethod]
+    public void DoubleClickOutsideSelectionOrOnResizeHandleDoesNotComplete()
+    {
+        var outsideSession = CreateReadySession();
+        Assert.IsFalse(CaptureDoubleClickCompletion.TryComplete(
+            outsideSession,
+            ValidDoubleClick() with { IsInsideSelection = false },
+            static () => { }));
+
+        var handleSession = CreateReadySession();
+        Assert.IsFalse(CaptureDoubleClickCompletion.TryComplete(
+            handleSession,
+            ValidDoubleClick() with { IsResizeHandle = true },
+            static () => { }));
+    }
+
+    [TestMethod]
+    public void DoubleClickDoesNotReenterTerminalSession()
+    {
+        var completingSession = CreateReadySession();
+        Assert.IsTrue(completingSession.Complete());
+        Assert.IsFalse(CaptureDoubleClickCompletion.TryComplete(
+            completingSession,
+            ValidDoubleClick(),
+            static () => { }));
+
+        var cancelledSession = CreateReadySession();
+        cancelledSession.Cancel();
+        Assert.IsFalse(CaptureDoubleClickCompletion.TryComplete(
+            cancelledSession,
+            ValidDoubleClick(),
+            static () => { }));
+    }
+
+    [DataTestMethod]
+    [DataRow(AnnotationTool.Rectangle)]
+    [DataRow(AnnotationTool.Arrow)]
+    [DataRow(AnnotationTool.Pen)]
+    [DataRow(AnnotationTool.Mosaic)]
+    public void NormalDrawingDragCanStillStartAndFinish(AnnotationTool tool)
+    {
+        var session = CreateReadySession();
+        session.Tool = tool;
+
+        Assert.IsTrue(session.TryBeginAnnotation());
+        Assert.AreEqual(ScreenshotSessionState.DrawingAnnotation, session.State);
+
+        session.FinishAnnotationInteraction();
+        Assert.AreEqual(ScreenshotSessionState.AnnotationReady, session.State);
+        Assert.AreEqual(0, session.Annotations.Items.Count);
     }
 
     [TestMethod]
@@ -417,6 +566,16 @@ public sealed class ScreenshotSessionTests
     private static ScreenshotSession CreateReadySession()
     {
         return CreateReadySession(new PhysicalRect(0, 0, 100, 80));
+    }
+
+    private static CaptureDoubleClickContext ValidDoubleClick()
+    {
+        return new CaptureDoubleClickContext(
+            IsInsideSelection: true,
+            IsUiInput: false,
+            IsResizeHandle: false,
+            HasPointerInteraction: false,
+            HasActiveTextEditor: false);
     }
 
     private static ScreenshotSession CreateReadySession(PhysicalRect selection)
