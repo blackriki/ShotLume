@@ -19,15 +19,21 @@ public sealed class OverlayWindow : Window
     private readonly MonitorInfo _monitor;
     private readonly WindowHitTestService _windowHitTestService;
     private readonly Canvas _canvas = new();
-    private readonly Rectangle _selectionVisual = new() { Stroke = Brushes.DeepSkyBlue, StrokeThickness = 2, Fill = Brushes.Transparent };
-    private readonly Rectangle _snapVisual = new() { Stroke = Brushes.Orange, StrokeThickness = 2, Fill = Brushes.Transparent, Visibility = Visibility.Collapsed };
+    private readonly Rectangle _selectionVisual = new() { Stroke = Brushes.DeepSkyBlue, StrokeThickness = 2, Fill = Brushes.Transparent, IsHitTestVisible = false };
+    private readonly Rectangle _snapVisual = new() { Stroke = Brushes.Orange, StrokeThickness = 2, Fill = Brushes.Transparent, Visibility = Visibility.Collapsed, IsHitTestVisible = false };
     private readonly AnnotationLayer _annotationLayer;
-    private readonly TextBlock _sizeText = new() { Foreground = Brushes.White, Background = Brushes.Black, Padding = new Thickness(4, 2, 4, 2) };
+    private readonly TextBlock _sizeText = new() { Foreground = Brushes.White, Background = Brushes.Black, Padding = new Thickness(4, 2, 4, 2), IsHitTestVisible = false };
     private readonly StackPanel _toolbar = new() { Orientation = Orientation.Horizontal, Background = Brushes.White };
+    private readonly Dictionary<AnnotationTool, Button> _toolButtons = [];
+    private readonly List<Rectangle> _selectionHandles = [];
+    private Button _deleteButton = null!;
+    private Button _undoButton = null!;
+    private Button _redoButton = null!;
     private Point _dragStartDip;
     private PhysicalRect? _selectionAtDragStart;
     private SelectionHandle _dragHandle = SelectionHandle.None;
     private bool _dragging;
+    private bool _creatingSelection;
     private List<Point>? _penPoints;
     private TextBox? _textEditor;
 
@@ -56,6 +62,7 @@ public sealed class OverlayWindow : Window
         _canvas.Children.Add(_snapVisual);
         _canvas.Children.Add(_annotationLayer);
         _canvas.Children.Add(_selectionVisual);
+        BuildSelectionHandles();
         _canvas.Children.Add(_sizeText);
         BuildToolbar();
         _canvas.Children.Add(_toolbar);
@@ -69,7 +76,7 @@ public sealed class OverlayWindow : Window
         MouseDown += OnMouseDown;
         MouseMove += OnMouseMove;
         MouseUp += OnMouseUp;
-        MouseRightButtonDown += (_, _) => _session.Cancel();
+        PreviewMouseRightButtonDown += OnMouseRightButtonDown;
         KeyDown += OnKeyDown;
         Loaded += (_, _) => Focus();
     }
@@ -95,90 +102,183 @@ public sealed class OverlayWindow : Window
 
     private void BuildToolbar()
     {
-        AddToolButton("\u9009", AnnotationTool.Select);
-        AddToolButton("\u77E9", AnnotationTool.Rectangle);
-        AddToolButton("\u7BAD", AnnotationTool.Arrow);
-        AddToolButton("\u7B14", AnnotationTool.Pen);
-        AddToolButton("\u5B57", AnnotationTool.Text);
-        AddToolButton("\u7801", AnnotationTool.Mosaic);
-        AddToolButton("\u5220", AnnotationTool.Eraser);
-        AddCommandButton("\u64A4", () => _session.Undo());
-        AddCommandButton("\u91CD", () => _session.Redo());
-        AddCommandButton("\u5B58", SavePng);
-        AddCommandButton("\u5B8C", () => _session.Complete());
+        AddToolButton("\u9009", AnnotationTool.Select, "\u9009\u62E9\u548C\u8C03\u6574\u622A\u56FE\u533A\u57DF");
+        AddToolButton("\u77E9", AnnotationTool.Rectangle, "\u77E9\u5F62");
+        AddToolButton("\u7BAD", AnnotationTool.Arrow, "\u7BAD\u5934");
+        AddToolButton("\u7B14", AnnotationTool.Pen, "\u81EA\u7531\u753B\u7B14");
+        AddToolButton("\u5B57", AnnotationTool.Text, "\u6587\u5B57");
+        AddToolButton("\u7801", AnnotationTool.Mosaic, "\u9A6C\u8D5B\u514B");
+        _deleteButton = AddCommandButton("\u5220", () => _session.DeleteSelected(), "\u5220\u9664\u9009\u4E2D\u6807\u6CE8");
+        _undoButton = AddCommandButton("\u64A4", () => _session.Undo(), "\u64A4\u9500");
+        _redoButton = AddCommandButton("\u91CD", () => _session.Redo(), "\u91CD\u505A");
+        AddCommandButton("\u5B58", SavePng, "\u4FDD\u5B58 PNG");
+        AddCommandButton("\u5B8C", () => _session.Complete(), "\u5B8C\u6210 (Enter)");
+        UpdateToolButtons();
     }
 
-    private void AddToolButton(string text, AnnotationTool tool)
+    private void BuildSelectionHandles()
     {
-        AddCommandButton(text, () =>
+        for (var index = 0; index < 8; index++)
+        {
+            var handle = new Rectangle
+            {
+                Width = 8,
+                Height = 8,
+                Fill = Brushes.White,
+                Stroke = Brushes.DeepSkyBlue,
+                StrokeThickness = 1,
+                IsHitTestVisible = false,
+                Visibility = Visibility.Collapsed
+            };
+            _selectionHandles.Add(handle);
+            _canvas.Children.Add(handle);
+        }
+    }
+
+    private void AddToolButton(string text, AnnotationTool tool, string toolTip)
+    {
+        var button = AddCommandButton(text, () =>
         {
             _session.Tool = tool;
-            if (tool == AnnotationTool.Eraser)
-            {
-                _session.DeleteSelected();
-                _session.Tool = AnnotationTool.Select;
-            }
-        });
+        }, toolTip);
+        _toolButtons.Add(tool, button);
     }
 
-    private void AddCommandButton(string text, Action action)
+    private Button AddCommandButton(string text, Action action, string toolTip)
     {
-        var button = new Button { Content = text, MinWidth = 34, Height = 28, Margin = new Thickness(2) };
-        button.Click += (_, _) => action();
+        var button = new Button
+        {
+            Content = text,
+            MinWidth = 34,
+            Height = 28,
+            Margin = new Thickness(2),
+            ToolTip = toolTip
+        };
+        button.Click += (_, _) =>
+        {
+            FinishTextEdit(commit: true);
+            action();
+            Focus();
+        };
         _toolbar.Children.Add(button);
+        return button;
     }
 
     private void OnMouseDown(object sender, MouseButtonEventArgs e)
     {
-        Focus();
-        if (TryFinishTextEdit())
+        if (e.ChangedButton != MouseButton.Left)
         {
             return;
         }
 
+        if (IsEditorOrToolbarInput(e.OriginalSource))
+        {
+            e.Handled = true;
+            return;
+        }
+
+        Focus();
+        if (FinishTextEdit(commit: true))
+        {
+            e.Handled = true;
+            return;
+        }
+
         _dragStartDip = e.GetPosition(this);
+        if (e.ClickCount == 2 && CanCompleteFromDoubleClick(_dragStartDip))
+        {
+            _session.Complete();
+            e.Handled = true;
+            return;
+        }
+
         _selectionAtDragStart = _session.Selection;
-        _dragging = true;
-        CaptureMouse();
+        _creatingSelection = false;
+        _dragHandle = SelectionHandle.None;
 
         if (_session.Selection is null)
         {
+            if (!_session.TryBeginSelection())
+            {
+                e.Handled = true;
+                return;
+            }
+
             var snapped = CurrentSnapRect(_dragStartDip);
             if (snapped is not null)
             {
-                _session.SetSelection(snapped.Value);
-                _dragging = false;
-                ReleaseMouseCapture();
+                _session.UpdateSelection(snapped.Value);
+                _session.FinishRegionInteraction();
+                e.Handled = true;
                 return;
             }
 
             _dragHandle = SelectionHandle.BottomRight;
+            _creatingSelection = true;
+            StartDragging();
             var physical = ToPhysical(_dragStartDip);
-            _session.SetSelection(new PhysicalRect((int)physical.X, (int)physical.Y, 1, 1));
+            _session.UpdateSelection(new PhysicalRect((int)physical.X, (int)physical.Y, 1, 1));
+            e.Handled = true;
             return;
         }
 
         if (_session.Tool == AnnotationTool.Text)
         {
-            BeginTextEdit(_dragStartDip);
-            _dragging = false;
-            ReleaseMouseCapture();
+            if (IsInsideSelection(_dragStartDip))
+            {
+                BeginTextEdit(_dragStartDip);
+            }
+
+            e.Handled = true;
             return;
         }
 
-        if (_session.Tool is AnnotationTool.Rectangle or AnnotationTool.Arrow or AnnotationTool.Mosaic or AnnotationTool.Pen)
+        if (_session.Tool is AnnotationTool.Rectangle
+            or AnnotationTool.Arrow
+            or AnnotationTool.Mosaic
+            or AnnotationTool.Pen)
         {
-            _penPoints = _session.Tool == AnnotationTool.Pen ? [ToSelectionPoint(_dragStartDip)] : null;
+            if (IsInsideSelection(_dragStartDip) && _session.TryBeginAnnotation())
+            {
+                _penPoints = _session.Tool == AnnotationTool.Pen
+                    ? [ToSelectionPoint(_dragStartDip)]
+                    : null;
+                StartDragging();
+                UpdateAnnotationPreview(_dragStartDip);
+            }
+
+            e.Handled = true;
             return;
         }
 
+        var insideSelection = IsInsideSelection(_dragStartDip);
+        if (insideSelection)
+        {
+            var annotation = AnnotationHitTester.HitTest(
+                _session.Annotations,
+                ToSelectionPoint(_dragStartDip));
+            if (annotation is not null)
+            {
+                _session.SelectAnnotation(annotation.Id);
+                e.Handled = true;
+                return;
+            }
+        }
+
+        _session.SelectAnnotation(null);
         _dragHandle = HitSelectionHandle(_dragStartDip);
-        if (_dragHandle == SelectionHandle.None)
+        if (!insideSelection && _dragHandle == SelectionHandle.None)
         {
-            _dragHandle = SelectionHandle.BottomRight;
-            var physical = ToPhysical(_dragStartDip);
-            _session.SetSelection(new PhysicalRect((int)physical.X, (int)physical.Y, 1, 1));
+            e.Handled = true;
+            return;
         }
+
+        if (_session.TryBeginRegionAdjustment(_dragHandle))
+        {
+            StartDragging();
+        }
+
+        e.Handled = true;
     }
 
     private void OnMouseMove(object sender, MouseEventArgs e)
@@ -187,120 +287,318 @@ public sealed class OverlayWindow : Window
         if (!_dragging)
         {
             UpdateSnap(point);
-            Cursor = CursorForHandle(HitSelectionHandle(point));
+            Cursor = CursorForPoint(point);
             return;
         }
 
-        if (_session.Tool == AnnotationTool.Pen && _penPoints is not null)
+        if (_session.State == ScreenshotSessionState.DrawingAnnotation
+            && _session.Tool == AnnotationTool.Pen
+            && _penPoints is not null)
         {
-            _penPoints.Add(ToSelectionPoint(point));
+            var next = ToSelectionPoint(point);
+            if (_penPoints.Count == 0 || (next - _penPoints[^1]).Length >= 0.5)
+            {
+                _penPoints.Add(next);
+                UpdateAnnotationPreview(point);
+            }
+
             return;
         }
 
-        if (_session.Tool is AnnotationTool.Rectangle or AnnotationTool.Arrow or AnnotationTool.Mosaic)
+        if (_session.State == ScreenshotSessionState.DrawingAnnotation
+            && _session.Tool is AnnotationTool.Rectangle or AnnotationTool.Arrow or AnnotationTool.Mosaic)
         {
+            UpdateAnnotationPreview(point);
             return;
         }
 
-        UpdateSelectionDrag(point);
+        if (_session.State is ScreenshotSessionState.SelectingRegion
+            or ScreenshotSessionState.MovingRegion
+            or ScreenshotSessionState.ResizingRegion)
+        {
+            UpdateSelectionDrag(point);
+        }
     }
 
     private void OnMouseUp(object sender, MouseButtonEventArgs e)
     {
-        if (!_dragging)
+        if (e.ChangedButton != MouseButton.Left || !_dragging)
         {
             return;
         }
 
         var end = e.GetPosition(this);
-        _dragging = false;
-        ReleaseMouseCapture();
+        StopDragging();
 
-        if (_session.Tool == AnnotationTool.Pen && _penPoints is not null && _penPoints.Count > 1)
+        if (_session.State == ScreenshotSessionState.DrawingAnnotation
+            && _session.Tool == AnnotationTool.Pen)
         {
-            _session.AddAnnotation(new PenAnnotation(_penPoints, _session.Style));
+            var points = _penPoints;
             _penPoints = null;
-            return;
-        }
-
-        if (_session.Tool is AnnotationTool.Rectangle or AnnotationTool.Mosaic)
-        {
-            var startPoint = ToSelectionPoint(_dragStartDip);
-            var endPoint = ToSelectionPoint(end);
-            var rect = PhysicalRect.Normalize((int)startPoint.X, (int)startPoint.Y, (int)endPoint.X, (int)endPoint.Y);
-            if (!rect.IsEmpty)
+            _session.SetPreviewAnnotation(null);
+            if (points is { Count: > 1 })
             {
-                _session.AddAnnotation(_session.Tool == AnnotationTool.Rectangle
-                    ? new RectangleAnnotation(rect, _session.Style)
-                    : new MosaicAnnotation(rect, _session.Style));
+                _session.AddAnnotation(new PenAnnotation(points, _session.Style));
             }
+            else
+            {
+                _session.FinishAnnotationInteraction();
+            }
+
+            e.Handled = true;
             return;
         }
 
-        if (_session.Tool == AnnotationTool.Arrow)
+        if (_session.State == ScreenshotSessionState.DrawingAnnotation
+            && _session.Tool is AnnotationTool.Rectangle or AnnotationTool.Arrow or AnnotationTool.Mosaic)
         {
-            _session.AddAnnotation(new ArrowAnnotation(ToSelectionPoint(_dragStartDip), ToSelectionPoint(end), _session.Style));
+            var annotation = CreateDragAnnotation(end);
+            _session.SetPreviewAnnotation(null);
+            if (annotation is not null)
+            {
+                _session.AddAnnotation(annotation);
+            }
+            else
+            {
+                _session.FinishAnnotationInteraction();
+            }
+
+            e.Handled = true;
             return;
         }
 
         UpdateSelectionDrag(end);
+        _session.FinishRegionInteraction();
+        e.Handled = true;
     }
 
     private void UpdateSelectionDrag(Point point)
     {
         var start = ToPhysical(_dragStartDip);
         var current = ToPhysical(point);
-        if (_selectionAtDragStart is { } original && _dragHandle == SelectionHandle.Move)
+        if (_creatingSelection)
         {
-            _session.SetSelection(original.Offset((int)(current.X - start.X), (int)(current.Y - start.Y)));
+            _session.UpdateSelection(PhysicalRect.Normalize(
+                (int)start.X,
+                (int)start.Y,
+                (int)current.X,
+                (int)current.Y));
             return;
         }
 
-        if (_selectionAtDragStart is { } rect && _dragHandle != SelectionHandle.BottomRight)
+        if (_selectionAtDragStart is { } original && _dragHandle == SelectionHandle.Move)
+        {
+            _session.UpdateSelection(original.Offset(
+                (int)(current.X - start.X),
+                (int)(current.Y - start.Y)));
+            return;
+        }
+
+        if (_selectionAtDragStart is { } rect && _dragHandle != SelectionHandle.None)
         {
             var left = rect.X;
             var top = rect.Y;
             var right = rect.Right;
             var bottom = rect.Bottom;
-            if (_dragHandle is SelectionHandle.Left or SelectionHandle.TopLeft or SelectionHandle.BottomLeft) left = (int)current.X;
-            if (_dragHandle is SelectionHandle.Right or SelectionHandle.TopRight or SelectionHandle.BottomRight) right = (int)current.X;
-            if (_dragHandle is SelectionHandle.Top or SelectionHandle.TopLeft or SelectionHandle.TopRight) top = (int)current.Y;
-            if (_dragHandle is SelectionHandle.Bottom or SelectionHandle.BottomLeft or SelectionHandle.BottomRight) bottom = (int)current.Y;
-            _session.SetSelection(PhysicalRect.Normalize(left, top, right, bottom));
-            return;
-        }
+            if (_dragHandle is SelectionHandle.Left or SelectionHandle.TopLeft or SelectionHandle.BottomLeft)
+            {
+                left = Math.Min((int)current.X, right - ScreenshotSession.MinimumSelectionSize);
+            }
 
-        _session.SetSelection(PhysicalRect.Normalize((int)start.X, (int)start.Y, (int)current.X, (int)current.Y));
+            if (_dragHandle is SelectionHandle.Right or SelectionHandle.TopRight or SelectionHandle.BottomRight)
+            {
+                right = Math.Max((int)current.X, left + ScreenshotSession.MinimumSelectionSize);
+            }
+
+            if (_dragHandle is SelectionHandle.Top or SelectionHandle.TopLeft or SelectionHandle.TopRight)
+            {
+                top = Math.Min((int)current.Y, bottom - ScreenshotSession.MinimumSelectionSize);
+            }
+
+            if (_dragHandle is SelectionHandle.Bottom or SelectionHandle.BottomLeft or SelectionHandle.BottomRight)
+            {
+                bottom = Math.Max((int)current.Y, top + ScreenshotSession.MinimumSelectionSize);
+            }
+
+            _session.UpdateSelection(new PhysicalRect(left, top, right - left, bottom - top));
+        }
     }
 
     private void OnKeyDown(object sender, KeyEventArgs e)
     {
+        if (_textEditor is not null)
+        {
+            return;
+        }
+
         if (e.Key == Key.Escape)
         {
-            if (!TryFinishTextEdit())
-            {
-                _session.Cancel();
-            }
+            HandleLayeredCancel();
+            e.Handled = true;
         }
         else if (e.Key == Key.Enter)
         {
-            if (!TryFinishTextEdit())
-            {
-                _session.Complete();
-            }
+            _session.Complete();
+            e.Handled = true;
         }
         else if (e.Key == Key.Delete)
         {
             _session.DeleteSelected();
+            e.Handled = true;
         }
         else if (Keyboard.Modifiers == ModifierKeys.Control && e.Key == Key.Z)
         {
             _session.Undo();
+            e.Handled = true;
         }
         else if (Keyboard.Modifiers == ModifierKeys.Control && e.Key == Key.Y)
         {
             _session.Redo();
+            e.Handled = true;
         }
+    }
+
+    private void OnMouseRightButtonDown(object sender, MouseButtonEventArgs e)
+    {
+        HandleLayeredCancel();
+        e.Handled = true;
+    }
+
+    private void UpdateAnnotationPreview(Point end)
+    {
+        AnnotationItem? preview;
+        if (_session.Tool == AnnotationTool.Pen)
+        {
+            preview = _penPoints is { Count: > 1 }
+                ? new PenAnnotation(_penPoints, _session.Style)
+                : null;
+        }
+        else
+        {
+            preview = CreateDragAnnotation(end);
+        }
+
+        _session.SetPreviewAnnotation(preview);
+    }
+
+    private AnnotationItem? CreateDragAnnotation(Point end)
+    {
+        var startPoint = ToSelectionPoint(_dragStartDip);
+        var endPoint = ToSelectionPoint(end);
+        if (_session.Tool == AnnotationTool.Arrow)
+        {
+            return (endPoint - startPoint).Length >= 1
+                ? new ArrowAnnotation(startPoint, endPoint, _session.Style)
+                : null;
+        }
+
+        var rect = PhysicalRect.Normalize(
+            (int)startPoint.X,
+            (int)startPoint.Y,
+            (int)endPoint.X,
+            (int)endPoint.Y);
+        if (rect.IsEmpty)
+        {
+            return null;
+        }
+
+        return _session.Tool switch
+        {
+            AnnotationTool.Rectangle => new RectangleAnnotation(rect, _session.Style),
+            AnnotationTool.Mosaic => new MosaicAnnotation(rect, _session.Style),
+            _ => null
+        };
+    }
+
+    private bool CancelCurrentInteraction(bool restoreSelection)
+    {
+        var hadInteraction = _dragging
+            || _penPoints is not null
+            || _session.PreviewAnnotation is not null
+            || _session.State is ScreenshotSessionState.DrawingAnnotation
+                or ScreenshotSessionState.MovingRegion
+                or ScreenshotSessionState.ResizingRegion;
+        if (!hadInteraction)
+        {
+            return false;
+        }
+
+        StopDragging();
+        _penPoints = null;
+        _session.SetPreviewAnnotation(null);
+        if (_session.State == ScreenshotSessionState.DrawingAnnotation)
+        {
+            _session.FinishAnnotationInteraction();
+        }
+        else if (_session.State is ScreenshotSessionState.SelectingRegion
+            or ScreenshotSessionState.MovingRegion
+            or ScreenshotSessionState.ResizingRegion)
+        {
+            if (restoreSelection)
+            {
+                _session.UpdateSelection(_selectionAtDragStart);
+            }
+
+            _session.FinishRegionInteraction();
+        }
+
+        return true;
+    }
+
+    private void HandleLayeredCancel()
+    {
+        var hasPointerInteraction = _dragging
+            || _penPoints is not null
+            || _session.PreviewAnnotation is not null;
+        switch (_session.GetCancelAction(hasPointerInteraction))
+        {
+            case ScreenshotCancelAction.CancelText:
+                FinishTextEdit(commit: false);
+                Focus();
+                break;
+            case ScreenshotCancelAction.CancelInteraction:
+                CancelCurrentInteraction(restoreSelection: true);
+                break;
+            case ScreenshotCancelAction.ExitTool:
+                _session.Tool = AnnotationTool.Select;
+                break;
+            case ScreenshotCancelAction.ClearAnnotationSelection:
+                _session.SelectAnnotation(null);
+                break;
+            case ScreenshotCancelAction.CancelSession:
+                _session.Cancel();
+                break;
+        }
+    }
+
+    private void StartDragging()
+    {
+        _dragging = true;
+        CaptureMouse();
+    }
+
+    private void StopDragging()
+    {
+        _dragging = false;
+        if (IsMouseCaptured)
+        {
+            ReleaseMouseCapture();
+        }
+    }
+
+    private bool CanCompleteFromDoubleClick(Point point)
+    {
+        if (!_session.CanCompleteFromDoubleClick || !IsInsideSelection(point))
+        {
+            return false;
+        }
+
+        if (AnnotationHitTester.HitTest(_session.Annotations, ToSelectionPoint(point)) is not null)
+        {
+            return false;
+        }
+
+        return HitSelectionHandle(point) == SelectionHandle.Move;
     }
 
     private void Redraw()
@@ -309,6 +607,13 @@ public sealed class OverlayWindow : Window
         _selectionVisual.Visibility = selection is null ? Visibility.Collapsed : Visibility.Visible;
         _sizeText.Visibility = selection is null ? Visibility.Collapsed : Visibility.Visible;
         _toolbar.Visibility = selection is null ? Visibility.Collapsed : Visibility.Visible;
+        var showResizeHandles = selection is not null && _session.Annotations.Items.Count == 0;
+        foreach (var handle in _selectionHandles)
+        {
+            handle.Visibility = showResizeHandles ? Visibility.Visible : Visibility.Collapsed;
+        }
+
+        UpdateToolButtons();
         if (selection is null)
         {
             return;
@@ -319,11 +624,60 @@ public sealed class OverlayWindow : Window
         Canvas.SetTop(_selectionVisual, dip.Y);
         _selectionVisual.Width = dip.Width;
         _selectionVisual.Height = dip.Height;
+        PositionSelectionHandles(dip);
         _sizeText.Text = $"{selection.Value.Width} x {selection.Value.Height}";
         Canvas.SetLeft(_sizeText, dip.X);
         Canvas.SetTop(_sizeText, Math.Max(0, dip.Y - 28));
         Canvas.SetLeft(_toolbar, Math.Min(Math.Max(0, dip.X), Math.Max(0, Width - 430)));
         Canvas.SetTop(_toolbar, dip.Y + dip.Height + 8 < Height ? dip.Y + dip.Height + 8 : Math.Max(0, dip.Y - 38));
+    }
+
+    private void UpdateToolButtons()
+    {
+        foreach (var pair in _toolButtons)
+        {
+            pair.Value.Background = pair.Key == _session.Tool
+                ? Brushes.LightSkyBlue
+                : SystemColors.ControlBrush;
+        }
+
+        if (_deleteButton is not null)
+        {
+            _deleteButton.IsEnabled = _session.CanDelete;
+        }
+
+        if (_undoButton is not null)
+        {
+            _undoButton.IsEnabled = _session.CanUndo;
+        }
+
+        if (_redoButton is not null)
+        {
+            _redoButton.IsEnabled = _session.CanRedo;
+        }
+    }
+
+    private void PositionSelectionHandles(Rect selection)
+    {
+        var centerX = selection.Left + (selection.Width / 2);
+        var centerY = selection.Top + (selection.Height / 2);
+        var positions = new[]
+        {
+            new Point(selection.Left, selection.Top),
+            new Point(centerX, selection.Top),
+            new Point(selection.Right, selection.Top),
+            new Point(selection.Right, centerY),
+            new Point(selection.Right, selection.Bottom),
+            new Point(centerX, selection.Bottom),
+            new Point(selection.Left, selection.Bottom),
+            new Point(selection.Left, centerY)
+        };
+
+        for (var index = 0; index < _selectionHandles.Count; index++)
+        {
+            Canvas.SetLeft(_selectionHandles[index], positions[index].X - 4);
+            Canvas.SetTop(_selectionHandles[index], positions[index].Y - 4);
+        }
     }
 
     private void UpdateSnap(Point point)
@@ -363,24 +717,7 @@ public sealed class OverlayWindow : Window
         }
 
         var rect = ToLocalDip(selection);
-        if (!rect.Contains(point))
-        {
-            return SelectionHandle.None;
-        }
-
-        var left = Math.Abs(point.X - rect.Left) <= HandleDip;
-        var right = Math.Abs(point.X - rect.Right) <= HandleDip;
-        var top = Math.Abs(point.Y - rect.Top) <= HandleDip;
-        var bottom = Math.Abs(point.Y - rect.Bottom) <= HandleDip;
-        if (left && top) return SelectionHandle.TopLeft;
-        if (right && top) return SelectionHandle.TopRight;
-        if (right && bottom) return SelectionHandle.BottomRight;
-        if (left && bottom) return SelectionHandle.BottomLeft;
-        if (top) return SelectionHandle.Top;
-        if (right) return SelectionHandle.Right;
-        if (bottom) return SelectionHandle.Bottom;
-        if (left) return SelectionHandle.Left;
-        return SelectionHandle.Move;
+        return SelectionHitTester.HitTest(rect, point, HandleDip);
     }
 
     private static Cursor CursorForHandle(SelectionHandle handle)
@@ -396,6 +733,68 @@ public sealed class OverlayWindow : Window
         };
     }
 
+    private Cursor CursorForPoint(Point point)
+    {
+        if (_session.Selection is null)
+        {
+            return CursorForHandle(HitSelectionHandle(point));
+        }
+
+        if (_session.Tool == AnnotationTool.Select)
+        {
+            var insideSelection = IsInsideSelection(point);
+            if (insideSelection
+                && AnnotationHitTester.HitTest(_session.Annotations, ToSelectionPoint(point)) is not null)
+            {
+                return Cursors.Hand;
+            }
+
+            var handle = HitSelectionHandle(point);
+            if (_session.Annotations.Items.Count > 0 && handle != SelectionHandle.Move)
+            {
+                return Cursors.Arrow;
+            }
+
+            return handle != SelectionHandle.None
+                ? CursorForHandle(handle)
+                : Cursors.Arrow;
+        }
+
+        if (!IsInsideSelection(point))
+        {
+            return Cursors.Arrow;
+        }
+
+        return _session.Tool switch
+        {
+            AnnotationTool.Text => Cursors.IBeam,
+            _ => Cursors.Cross
+        };
+    }
+
+    private bool IsInsideSelection(Point dip)
+    {
+        if (_session.Selection is not { } selection)
+        {
+            return false;
+        }
+
+        return _session.ContainsDesktopPoint(ToPhysical(dip));
+    }
+
+    private bool IsEditorOrToolbarInput(object originalSource)
+    {
+        if (originalSource is not DependencyObject source)
+        {
+            return false;
+        }
+
+        return ReferenceEquals(source, _toolbar)
+            || _toolbar.IsAncestorOf(source)
+            || _textEditor is not null
+                && (ReferenceEquals(source, _textEditor) || _textEditor.IsAncestorOf(source));
+    }
+
     private Point ToPhysical(Point dip)
     {
         return new Point(
@@ -405,9 +804,7 @@ public sealed class OverlayWindow : Window
 
     private Point ToSelectionPoint(Point dip)
     {
-        var physical = ToPhysical(dip);
-        var selection = _session.Selection ?? _monitor.Bounds;
-        return new Point(physical.X - selection.X, physical.Y - selection.Y);
+        return _session.ToAnnotationPoint(ToPhysical(dip));
     }
 
     private Rect ToLocalDip(PhysicalRect rect)
@@ -421,24 +818,50 @@ public sealed class OverlayWindow : Window
 
     private void BeginTextEdit(Point point)
     {
-        if (_session.Selection is null)
+        if (_session.Selection is not { } selection || !_session.TryBeginTextEditing())
         {
             return;
         }
 
+        var selectionDip = ToLocalDip(selection);
+        var left = Math.Clamp(point.X, selectionDip.Left, Math.Max(selectionDip.Left, selectionDip.Right - 1));
+        var top = Math.Clamp(point.Y, selectionDip.Top, Math.Max(selectionDip.Top, selectionDip.Bottom - 1));
+        var availableWidth = Math.Max(1, selectionDip.Right - left);
         _textEditor = new TextBox
         {
-            MinWidth = 120,
+            MinWidth = Math.Min(120, availableWidth),
+            MaxWidth = availableWidth,
+            MaxHeight = Math.Max(1, selectionDip.Bottom - top),
             FontSize = _session.Style.FontSize,
-            AcceptsReturn = true
+            AcceptsReturn = false,
+            TextWrapping = TextWrapping.Wrap,
+            VerticalScrollBarVisibility = ScrollBarVisibility.Auto
         };
-        Canvas.SetLeft(_textEditor, point.X);
-        Canvas.SetTop(_textEditor, point.Y);
+        _textEditor.PreviewKeyDown += OnTextEditorPreviewKeyDown;
+        InputMethod.SetIsInputMethodEnabled(_textEditor, true);
+        Canvas.SetLeft(_textEditor, left);
+        Canvas.SetTop(_textEditor, top);
         _canvas.Children.Add(_textEditor);
         _textEditor.Focus();
     }
 
-    private bool TryFinishTextEdit()
+    private void OnTextEditorPreviewKeyDown(object sender, KeyEventArgs e)
+    {
+        if (e.Key == Key.Enter)
+        {
+            FinishTextEdit(commit: true);
+            Focus();
+            e.Handled = true;
+        }
+        else if (e.Key == Key.Escape)
+        {
+            FinishTextEdit(commit: false);
+            Focus();
+            e.Handled = true;
+        }
+    }
+
+    private bool FinishTextEdit(bool commit)
     {
         if (_textEditor is null)
         {
@@ -447,11 +870,16 @@ public sealed class OverlayWindow : Window
 
         var text = _textEditor.Text;
         var origin = ToSelectionPoint(new Point(Canvas.GetLeft(_textEditor), Canvas.GetTop(_textEditor)));
+        _textEditor.PreviewKeyDown -= OnTextEditorPreviewKeyDown;
         _canvas.Children.Remove(_textEditor);
         _textEditor = null;
-        if (!string.IsNullOrWhiteSpace(text))
+        if (commit && !string.IsNullOrWhiteSpace(text))
         {
             _session.AddAnnotation(new TextAnnotation(origin, text, _session.Style));
+        }
+        else
+        {
+            _session.FinishTextEditing();
         }
 
         return true;

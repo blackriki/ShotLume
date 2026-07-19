@@ -6,7 +6,10 @@ namespace LiteShot.App.Overlay;
 
 public sealed class ScreenshotSession
 {
+    public const int MinimumSelectionSize = 8;
+
     private readonly List<OverlayWindow> _windows = [];
+    private AnnotationTool _tool = AnnotationTool.Select;
 
     public ScreenshotSession(CapturedScreen capture, IReadOnlyList<MonitorInfo> monitors)
     {
@@ -30,11 +33,49 @@ public sealed class ScreenshotSession
 
     public UndoRedoStack UndoRedo { get; } = new();
 
-    public AnnotationTool Tool { get; set; } = AnnotationTool.Select;
+    public ScreenshotSessionState State { get; private set; } = ScreenshotSessionState.SelectingRegion;
+
+    public AnnotationTool Tool
+    {
+        get => _tool;
+        set
+        {
+            if (_tool == value || IsTerminal)
+            {
+                return;
+            }
+
+            _tool = value;
+            PreviewAnnotation = null;
+            SelectedAnnotationId = null;
+            State = Selection is null
+                ? ScreenshotSessionState.SelectingRegion
+                : value == AnnotationTool.Select
+                    ? ScreenshotSessionState.RegionReady
+                    : ScreenshotSessionState.AnnotationReady;
+            Changed?.Invoke(this, EventArgs.Empty);
+        }
+    }
 
     public AnnotationStyle Style { get; } = new();
 
-    public Guid? SelectedAnnotationId { get; set; }
+    public Guid? SelectedAnnotationId { get; private set; }
+
+    public AnnotationItem? PreviewAnnotation { get; private set; }
+
+    public bool CanDelete => SelectedAnnotationId is not null;
+
+    public bool CanUndo => UndoRedo.CanUndo;
+
+    public bool CanRedo => UndoRedo.CanRedo;
+
+    public bool CanCompleteFromDoubleClick =>
+        State == ScreenshotSessionState.RegionReady
+        && Tool == AnnotationTool.Select
+        && SelectedAnnotationId is null;
+
+    private bool IsTerminal =>
+        State is ScreenshotSessionState.Completing or ScreenshotSessionState.Cancelled;
 
     public void Attach(OverlayWindow window)
     {
@@ -49,16 +90,222 @@ public sealed class ScreenshotSession
         }
     }
 
-    public void SetSelection(PhysicalRect? selection)
+    public bool TryBeginSelection()
     {
-        Selection = selection is { IsEmpty: false } value ? value.Intersect(Capture.Bounds) : null;
+        if (Selection is not null || IsTerminal)
+        {
+            return false;
+        }
+
+        State = ScreenshotSessionState.SelectingRegion;
         Changed?.Invoke(this, EventArgs.Empty);
+        return true;
+    }
+
+    public bool TryBeginRegionAdjustment(SelectionHandle handle)
+    {
+        if (Selection is null
+            || Tool != AnnotationTool.Select
+            || State is not (ScreenshotSessionState.RegionReady or ScreenshotSessionState.AnnotationReady)
+            || handle == SelectionHandle.None)
+        {
+            return false;
+        }
+
+        if (handle == SelectionHandle.Move)
+        {
+            State = ScreenshotSessionState.MovingRegion;
+        }
+        else
+        {
+            if (Annotations.Items.Count > 0)
+            {
+                return false;
+            }
+
+            State = ScreenshotSessionState.ResizingRegion;
+        }
+
+        Changed?.Invoke(this, EventArgs.Empty);
+        return true;
+    }
+
+    public bool UpdateSelection(PhysicalRect? selection)
+    {
+        if (State is not (ScreenshotSessionState.SelectingRegion
+            or ScreenshotSessionState.MovingRegion
+            or ScreenshotSessionState.ResizingRegion))
+        {
+            return false;
+        }
+
+        if (State == ScreenshotSessionState.ResizingRegion && Annotations.Items.Count > 0)
+        {
+            return false;
+        }
+
+        Selection = selection is { IsEmpty: false } value
+            ? State == ScreenshotSessionState.MovingRegion
+                ? ConstrainMove(value)
+                : value.Intersect(Capture.Bounds)
+            : null;
+        Changed?.Invoke(this, EventArgs.Empty);
+        return true;
+    }
+
+    public void FinishRegionInteraction()
+    {
+        if (State is not (ScreenshotSessionState.SelectingRegion
+            or ScreenshotSessionState.MovingRegion
+            or ScreenshotSessionState.ResizingRegion))
+        {
+            return;
+        }
+
+        if (Selection is not { } selection
+            || selection.Width < MinimumSelectionSize
+            || selection.Height < MinimumSelectionSize)
+        {
+            Selection = null;
+            State = ScreenshotSessionState.SelectingRegion;
+        }
+        else
+        {
+            State = Tool == AnnotationTool.Select
+                ? ScreenshotSessionState.RegionReady
+                : ScreenshotSessionState.AnnotationReady;
+        }
+
+        Changed?.Invoke(this, EventArgs.Empty);
+    }
+
+    public bool TryBeginAnnotation()
+    {
+        if (Selection is null
+            || State != ScreenshotSessionState.AnnotationReady
+            || !IsDrawingTool(Tool))
+        {
+            return false;
+        }
+
+        State = ScreenshotSessionState.DrawingAnnotation;
+        Changed?.Invoke(this, EventArgs.Empty);
+        return true;
+    }
+
+    public bool TryBeginTextEditing()
+    {
+        if (Selection is null
+            || Tool != AnnotationTool.Text
+            || State != ScreenshotSessionState.AnnotationReady)
+        {
+            return false;
+        }
+
+        State = ScreenshotSessionState.EditingText;
+        Changed?.Invoke(this, EventArgs.Empty);
+        return true;
+    }
+
+    public void FinishAnnotationInteraction()
+    {
+        if (State != ScreenshotSessionState.DrawingAnnotation)
+        {
+            return;
+        }
+
+        PreviewAnnotation = null;
+        State = ScreenshotSessionState.AnnotationReady;
+        Changed?.Invoke(this, EventArgs.Empty);
+    }
+
+    public void FinishTextEditing()
+    {
+        if (State != ScreenshotSessionState.EditingText)
+        {
+            return;
+        }
+
+        State = ScreenshotSessionState.AnnotationReady;
+        Changed?.Invoke(this, EventArgs.Empty);
+    }
+
+    public ScreenshotCancelAction GetCancelAction(bool hasPointerInteraction)
+    {
+        if (State == ScreenshotSessionState.EditingText)
+        {
+            return ScreenshotCancelAction.CancelText;
+        }
+
+        if (hasPointerInteraction || State == ScreenshotSessionState.DrawingAnnotation)
+        {
+            return ScreenshotCancelAction.CancelInteraction;
+        }
+
+        if (Tool != AnnotationTool.Select)
+        {
+            return ScreenshotCancelAction.ExitTool;
+        }
+
+        if (SelectedAnnotationId is not null)
+        {
+            return ScreenshotCancelAction.ClearAnnotationSelection;
+        }
+
+        return ScreenshotCancelAction.CancelSession;
     }
 
     public void AddAnnotation(AnnotationItem item)
     {
+        PreviewAnnotation = null;
         UndoRedo.Push(Annotations);
         Annotations.Add(item);
+        SelectedAnnotationId = null;
+        State = Tool == AnnotationTool.Select
+            ? ScreenshotSessionState.RegionReady
+            : ScreenshotSessionState.AnnotationReady;
+        Changed?.Invoke(this, EventArgs.Empty);
+    }
+
+    public void SetPreviewAnnotation(AnnotationItem? item)
+    {
+        if (item is not null && State != ScreenshotSessionState.DrawingAnnotation)
+        {
+            return;
+        }
+
+        PreviewAnnotation = item;
+        Changed?.Invoke(this, EventArgs.Empty);
+    }
+
+    public void SelectAnnotation(Guid? id)
+    {
+        var validId = id is not null && Annotations.Items.Any(item => item.Id == id)
+            ? id
+            : null;
+        if (SelectedAnnotationId == validId)
+        {
+            return;
+        }
+
+        SelectedAnnotationId = validId;
+        Changed?.Invoke(this, EventArgs.Empty);
+    }
+
+    public void DeleteAnnotation(Guid id)
+    {
+        if (!Annotations.Items.Any(item => item.Id == id))
+        {
+            return;
+        }
+
+        UndoRedo.Push(Annotations);
+        Annotations.Remove(id);
+        if (SelectedAnnotationId == id)
+        {
+            SelectedAnnotationId = null;
+        }
+
         Changed?.Invoke(this, EventArgs.Empty);
     }
 
@@ -69,32 +316,87 @@ public sealed class ScreenshotSession
             return;
         }
 
-        UndoRedo.Push(Annotations);
-        Annotations.Remove(SelectedAnnotationId.Value);
-        SelectedAnnotationId = null;
-        Changed?.Invoke(this, EventArgs.Empty);
+        DeleteAnnotation(SelectedAnnotationId.Value);
     }
 
     public void Undo()
     {
+        if (!UndoRedo.CanUndo)
+        {
+            return;
+        }
+
+        PreviewAnnotation = null;
         Annotations = UndoRedo.Undo(Annotations);
+        SelectedAnnotationId = null;
+        State = Tool == AnnotationTool.Select
+            ? ScreenshotSessionState.RegionReady
+            : ScreenshotSessionState.AnnotationReady;
         Changed?.Invoke(this, EventArgs.Empty);
     }
 
     public void Redo()
     {
+        if (!UndoRedo.CanRedo)
+        {
+            return;
+        }
+
+        PreviewAnnotation = null;
         Annotations = UndoRedo.Redo(Annotations);
+        SelectedAnnotationId = null;
+        State = Tool == AnnotationTool.Select
+            ? ScreenshotSessionState.RegionReady
+            : ScreenshotSessionState.AnnotationReady;
         Changed?.Invoke(this, EventArgs.Empty);
     }
 
-    public void Complete()
+    public bool Complete()
     {
+        if (Selection is null
+            || State is ScreenshotSessionState.SelectingRegion
+                or ScreenshotSessionState.MovingRegion
+                or ScreenshotSessionState.ResizingRegion
+                or ScreenshotSessionState.DrawingAnnotation
+                or ScreenshotSessionState.EditingText
+                or ScreenshotSessionState.Completing
+                or ScreenshotSessionState.Cancelled)
+        {
+            return false;
+        }
+
+        State = ScreenshotSessionState.Completing;
         Completed?.Invoke(this, EventArgs.Empty);
+        return true;
     }
 
     public void Cancel()
     {
+        if (IsTerminal)
+        {
+            return;
+        }
+
+        State = ScreenshotSessionState.Cancelled;
         Cancelled?.Invoke(this, EventArgs.Empty);
+    }
+
+    public bool ContainsDesktopPoint(System.Windows.Point desktopPoint)
+    {
+        return Selection is { } selection
+            && desktopPoint.X >= selection.X
+            && desktopPoint.X <= selection.Right
+            && desktopPoint.Y >= selection.Y
+            && desktopPoint.Y <= selection.Bottom;
+    }
+
+    public System.Windows.Point ToAnnotationPoint(System.Windows.Point desktopPoint)
+    {
+        var selection = Selection
+            ?? throw new InvalidOperationException("A selection is required for annotation coordinates.");
+        return new System.Windows.Point(
+            Math.Clamp(desktopPoint.X - selection.X, 0, selection.Width),
+            Math.Clamp(desktopPoint.Y - selection.Y, 0, selection.Height));
     }
 
     public void CloseWindows()
@@ -103,5 +405,26 @@ public sealed class ScreenshotSession
         {
             window.Close();
         }
+    }
+
+    private PhysicalRect ConstrainMove(PhysicalRect selection)
+    {
+        var x = Math.Clamp(
+            selection.X,
+            Capture.Bounds.X,
+            Math.Max(Capture.Bounds.X, Capture.Bounds.Right - selection.Width));
+        var y = Math.Clamp(
+            selection.Y,
+            Capture.Bounds.Y,
+            Math.Max(Capture.Bounds.Y, Capture.Bounds.Bottom - selection.Height));
+        return selection with { X = x, Y = y };
+    }
+
+    private static bool IsDrawingTool(AnnotationTool tool)
+    {
+        return tool is AnnotationTool.Rectangle
+            or AnnotationTool.Arrow
+            or AnnotationTool.Pen
+            or AnnotationTool.Mosaic;
     }
 }

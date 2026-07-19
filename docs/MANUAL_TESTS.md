@@ -169,3 +169,24 @@ For each combination:
 1. Confirm no administrator prompt appears.
 2. Confirm no network access is required.
 3. Confirm there is no telemetry, upload, cloud sync, OCR, long screenshot, screen recording, screenshot history, AI behavior, plugin system, or global `Ctrl+V` interception.
+
+## Selection And Annotation Interaction Regression
+
+Run this section after every change to the capture overlay.
+
+1. Create a region and resize it from all four edges and all four corners.
+2. Drag an empty point inside the region and confirm the whole region moves.
+3. Select the rectangle tool and confirm its preview updates continuously while dragging.
+4. Select the arrow tool and confirm its shaft and head update continuously while dragging.
+5. Select the pen tool and draw several separate strokes without reselecting the tool.
+6. Select the text tool, enter Chinese text with an IME, and submit it with `Enter`.
+7. Apply mosaic and confirm both the overlay preview and final PNG contain real pixelation.
+8. Drag every annotation tool outside the region and confirm rendering remains clipped to the region.
+9. Return to the select tool, click an annotation, confirm its selection outline appears, and delete it.
+10. Press `Ctrl+Z` and confirm the most recent add or delete operation is undone.
+11. Press `Ctrl+Y` and confirm the undone operation is restored.
+12. With the select tool active, double-click empty space inside the region and confirm capture completes.
+13. Repeatedly right-click while editing text, drawing, using a tool, and selecting an annotation; confirm one layer is cancelled at a time and the final right-click exits capture.
+14. Click pen, delete, undo, and redo; confirm none of these actions creates a new capture region.
+15. Move a region containing annotations and confirm annotation coordinates remain fixed relative to the region.
+16. Click every toolbar control and confirm no selection or annotation is created underneath it.

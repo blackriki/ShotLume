@@ -5,10 +5,12 @@ using System.Windows.Media;
 using System.Windows.Media.Imaging;
 using System.Runtime.ExceptionServices;
 using LiteShot.App.Annotation;
+using LiteShot.App.Capture;
 using LiteShot.App.Diagnostics;
 using LiteShot.App.Geometry;
 using LiteShot.App.Input;
 using LiteShot.App.Output;
+using LiteShot.App.Overlay;
 using LiteShot.App.Settings;
 using LiteShot.App.Startup;
 using Microsoft.VisualStudio.TestTools.UnitTesting;
@@ -164,6 +166,285 @@ public sealed class AnnotationTests
         document.Add(new MosaicAnnotation(new PhysicalRect(2, 2, 8, 8), style));
         Assert.AreEqual(5, document.Items.Count);
     }
+
+    [TestMethod]
+    public void EraserHitTestReturnsTopmostAnnotation()
+    {
+        var style = new AnnotationStyle();
+        var rectangle = new RectangleAnnotation(new PhysicalRect(0, 0, 40, 40), style);
+        var arrow = new ArrowAnnotation(new Point(0, 0), new Point(40, 40), style);
+        var document = new AnnotationDocument();
+        document.Add(rectangle);
+        document.Add(arrow);
+
+        Assert.AreSame(arrow, AnnotationHitTester.HitTest(document, new Point(20, 20)));
+        Assert.AreSame(rectangle, AnnotationHitTester.HitTest(document, new Point(30, 5)));
+        Assert.IsNull(AnnotationHitTester.HitTest(document, new Point(80, 80)));
+    }
+}
+
+[TestClass]
+public sealed class ScreenshotSessionTests
+{
+    [TestMethod]
+    public void SelectionCanOnlyBeCreatedOnceAndToolChangesPreserveIt()
+    {
+        var session = CreateReadySession(new PhysicalRect(20, 30, 120, 80));
+        var original = session.Selection;
+
+        Assert.IsFalse(session.TryBeginSelection());
+        session.Tool = AnnotationTool.Pen;
+
+        Assert.AreEqual(ScreenshotSessionState.AnnotationReady, session.State);
+        Assert.AreEqual(original, session.Selection);
+        Assert.IsFalse(session.UpdateSelection(new PhysicalRect(0, 0, 40, 40)));
+        Assert.AreEqual(original, session.Selection);
+    }
+
+    [TestMethod]
+    public void PenDrawingKeepsThePenToolActive()
+    {
+        var session = CreateReadySession();
+        session.Tool = AnnotationTool.Pen;
+
+        Assert.IsTrue(session.TryBeginAnnotation());
+        session.SetPreviewAnnotation(new PenAnnotation(
+            [new Point(1, 1), new Point(10, 10)],
+            session.Style));
+        session.AddAnnotation(new PenAnnotation(
+            [new Point(1, 1), new Point(10, 10)],
+            session.Style));
+
+        Assert.AreEqual(AnnotationTool.Pen, session.Tool);
+        Assert.AreEqual(ScreenshotSessionState.AnnotationReady, session.State);
+        Assert.AreEqual(1, session.Annotations.Items.Count);
+    }
+
+    [TestMethod]
+    public void RectangleAndArrowPreviewsUpdateWhileDrawing()
+    {
+        var session = CreateReadySession();
+        session.Tool = AnnotationTool.Rectangle;
+        Assert.IsTrue(session.TryBeginAnnotation());
+        session.SetPreviewAnnotation(new RectangleAnnotation(
+            new PhysicalRect(2, 3, 10, 12),
+            session.Style));
+        session.SetPreviewAnnotation(new RectangleAnnotation(
+            new PhysicalRect(2, 3, 30, 40),
+            session.Style));
+
+        var rectangle = session.PreviewAnnotation as RectangleAnnotation;
+        Assert.IsNotNull(rectangle);
+        Assert.AreEqual(new PhysicalRect(2, 3, 30, 40), rectangle.Rect);
+
+        session.FinishAnnotationInteraction();
+        session.Tool = AnnotationTool.Arrow;
+        Assert.IsTrue(session.TryBeginAnnotation());
+        session.SetPreviewAnnotation(new ArrowAnnotation(
+            new Point(1, 2),
+            new Point(50, 60),
+            session.Style));
+
+        var arrow = session.PreviewAnnotation as ArrowAnnotation;
+        Assert.IsNotNull(arrow);
+        Assert.AreEqual(new Point(50, 60), arrow.End);
+    }
+
+    [TestMethod]
+    public void AnnotationCoordinatesAreLocalAndClamped()
+    {
+        var session = CreateReadySession(new PhysicalRect(-100, 50, 200, 100));
+
+        Assert.IsTrue(session.ContainsDesktopPoint(new Point(-50, 75)));
+        Assert.AreEqual(new Point(50, 25), session.ToAnnotationPoint(new Point(-50, 75)));
+        Assert.AreEqual(new Point(0, 100), session.ToAnnotationPoint(new Point(-500, 500)));
+    }
+
+    [TestMethod]
+    public void DeleteRequiresSelectionAndSupportsUndoRedo()
+    {
+        var session = CreateReadySession();
+        var first = new RectangleAnnotation(new PhysicalRect(1, 1, 10, 10), session.Style);
+        var second = new ArrowAnnotation(new Point(2, 2), new Point(20, 20), session.Style);
+        session.AddAnnotation(first);
+        session.AddAnnotation(second);
+
+        session.DeleteSelected();
+        Assert.AreEqual(2, session.Annotations.Items.Count);
+
+        session.SelectAnnotation(second.Id);
+        session.DeleteSelected();
+        Assert.AreEqual(1, session.Annotations.Items.Count);
+        session.Undo();
+        Assert.AreEqual(2, session.Annotations.Items.Count);
+        session.Redo();
+        Assert.AreEqual(1, session.Annotations.Items.Count);
+    }
+
+    [TestMethod]
+    public void NewAnnotationClearsRedoStack()
+    {
+        var session = CreateReadySession();
+        session.AddAnnotation(new RectangleAnnotation(
+            new PhysicalRect(1, 1, 10, 10),
+            session.Style));
+        session.Undo();
+        Assert.IsTrue(session.CanRedo);
+
+        session.AddAnnotation(new ArrowAnnotation(
+            new Point(2, 2),
+            new Point(20, 20),
+            session.Style));
+
+        Assert.IsFalse(session.CanRedo);
+    }
+
+    [TestMethod]
+    public void ExistingAnnotationsLockResizeButAllowMove()
+    {
+        var session = CreateReadySession(new PhysicalRect(20, 30, 120, 80));
+        var annotation = new RectangleAnnotation(
+            new PhysicalRect(5, 6, 20, 30),
+            session.Style);
+        session.AddAnnotation(annotation);
+        var localBounds = annotation.Rect;
+
+        Assert.IsFalse(session.TryBeginRegionAdjustment(SelectionHandle.Right));
+        Assert.IsTrue(session.TryBeginRegionAdjustment(SelectionHandle.Move));
+        Assert.IsTrue(session.UpdateSelection(new PhysicalRect(40, 50, 120, 80)));
+        session.FinishRegionInteraction();
+
+        Assert.AreEqual(new PhysicalRect(40, 50, 120, 80), session.Selection);
+        Assert.AreEqual(localBounds, annotation.Rect);
+    }
+
+    [TestMethod]
+    public void DoubleClickCompletionIsRestrictedByStateAndTool()
+    {
+        var session = CreateReadySession();
+        Assert.IsTrue(session.CanCompleteFromDoubleClick);
+
+        session.Tool = AnnotationTool.Rectangle;
+        Assert.IsFalse(session.CanCompleteFromDoubleClick);
+        session.Tool = AnnotationTool.Select;
+        Assert.IsTrue(session.TryBeginRegionAdjustment(SelectionHandle.Move));
+        Assert.IsFalse(session.CanCompleteFromDoubleClick);
+        Assert.IsFalse(session.Complete());
+    }
+
+    [TestMethod]
+    public void CancelActionFollowsTheExpectedLayers()
+    {
+        var session = CreateReadySession();
+        session.Tool = AnnotationTool.Text;
+        Assert.AreEqual(ScreenshotCancelAction.ExitTool, session.GetCancelAction(false));
+        Assert.IsTrue(session.TryBeginTextEditing());
+        Assert.AreEqual(ScreenshotCancelAction.CancelText, session.GetCancelAction(false));
+        session.FinishTextEditing();
+
+        session.Tool = AnnotationTool.Pen;
+        Assert.IsTrue(session.TryBeginAnnotation());
+        Assert.AreEqual(ScreenshotCancelAction.CancelInteraction, session.GetCancelAction(true));
+        session.FinishAnnotationInteraction();
+
+        session.Tool = AnnotationTool.Select;
+        var annotation = new RectangleAnnotation(new PhysicalRect(1, 1, 20, 20), session.Style);
+        session.AddAnnotation(annotation);
+        session.SelectAnnotation(annotation.Id);
+        Assert.AreEqual(
+            ScreenshotCancelAction.ClearAnnotationSelection,
+            session.GetCancelAction(false));
+        session.SelectAnnotation(null);
+        Assert.AreEqual(ScreenshotCancelAction.CancelSession, session.GetCancelAction(false));
+    }
+
+    [TestMethod]
+    public void TextEditingBlocksWholeScreenshotCompletion()
+    {
+        var session = CreateReadySession();
+        session.Tool = AnnotationTool.Text;
+
+        Assert.IsTrue(session.TryBeginTextEditing());
+        Assert.IsFalse(session.Complete());
+        Assert.AreEqual(ScreenshotSessionState.EditingText, session.State);
+
+        session.FinishTextEditing();
+        Assert.AreEqual(ScreenshotSessionState.AnnotationReady, session.State);
+    }
+
+    [TestMethod]
+    public void TooSmallSelectionReturnsToInitialSelectionState()
+    {
+        var session = CreateSession();
+        Assert.IsTrue(session.TryBeginSelection());
+        Assert.IsTrue(session.UpdateSelection(new PhysicalRect(10, 10, 3, 4)));
+
+        session.FinishRegionInteraction();
+
+        Assert.IsNull(session.Selection);
+        Assert.AreEqual(ScreenshotSessionState.SelectingRegion, session.State);
+    }
+
+    [TestMethod]
+    public void MovingSelectionAtDesktopEdgePreservesItsSize()
+    {
+        var session = CreateReadySession(new PhysicalRect(20, 30, 120, 80));
+        Assert.IsTrue(session.TryBeginRegionAdjustment(SelectionHandle.Move));
+        Assert.IsTrue(session.UpdateSelection(new PhysicalRect(-500, -500, 120, 80)));
+        session.FinishRegionInteraction();
+
+        Assert.AreEqual(new PhysicalRect(-200, -100, 120, 80), session.Selection);
+    }
+
+    [TestMethod]
+    public void SelectionHitTestSupportsAllEdgesCornersAndOutsideTolerance()
+    {
+        var selection = new Rect(20, 30, 100, 80);
+
+        Assert.AreEqual(SelectionHandle.Left, SelectionHitTester.HitTest(selection, new Point(17, 70), 7));
+        Assert.AreEqual(SelectionHandle.Right, SelectionHitTester.HitTest(selection, new Point(123, 70), 7));
+        Assert.AreEqual(SelectionHandle.Top, SelectionHitTester.HitTest(selection, new Point(70, 27), 7));
+        Assert.AreEqual(SelectionHandle.Bottom, SelectionHitTester.HitTest(selection, new Point(70, 113), 7));
+        Assert.AreEqual(SelectionHandle.TopLeft, SelectionHitTester.HitTest(selection, new Point(17, 27), 7));
+        Assert.AreEqual(SelectionHandle.TopRight, SelectionHitTester.HitTest(selection, new Point(123, 27), 7));
+        Assert.AreEqual(SelectionHandle.BottomLeft, SelectionHitTester.HitTest(selection, new Point(17, 113), 7));
+        Assert.AreEqual(SelectionHandle.BottomRight, SelectionHitTester.HitTest(selection, new Point(123, 113), 7));
+        Assert.AreEqual(SelectionHandle.Move, SelectionHitTester.HitTest(selection, new Point(70, 70), 7));
+        Assert.AreEqual(SelectionHandle.None, SelectionHitTester.HitTest(selection, new Point(0, 0), 7));
+    }
+
+    private static ScreenshotSession CreateReadySession()
+    {
+        return CreateReadySession(new PhysicalRect(0, 0, 100, 80));
+    }
+
+    private static ScreenshotSession CreateReadySession(PhysicalRect selection)
+    {
+        var session = CreateSession();
+        Assert.IsTrue(session.TryBeginSelection());
+        Assert.IsTrue(session.UpdateSelection(selection));
+        session.FinishRegionInteraction();
+        Assert.AreEqual(ScreenshotSessionState.RegionReady, session.State);
+        return session;
+    }
+
+    private static ScreenshotSession CreateSession()
+    {
+        var bounds = new PhysicalRect(-200, -100, 600, 400);
+        var stride = bounds.Width * 4;
+        var bitmap = BitmapSource.Create(
+            bounds.Width,
+            bounds.Height,
+            96,
+            96,
+            PixelFormats.Bgra32,
+            null,
+            new byte[stride * bounds.Height],
+            stride);
+        bitmap.Freeze();
+        var monitor = new MonitorInfo(IntPtr.Zero, bounds, bounds, 1, 1);
+        return new ScreenshotSession(new CapturedScreen(bitmap, bounds), [monitor]);
+    }
 }
 
 [TestClass]
@@ -197,6 +478,22 @@ public sealed class OutputTests
         });
     }
 
+    [TestMethod]
+    public void ComposeAppliesRealMosaicOnlyInsideAnnotation()
+    {
+        StaTest.Run(() =>
+        {
+            var source = CreateCheckerboardBitmap(24, 12);
+            var annotations = new AnnotationDocument();
+            annotations.Add(new MosaicAnnotation(new PhysicalRect(0, 0, 12, 12), new AnnotationStyle()));
+
+            var composed = PngImageFileService.Compose(source, annotations);
+
+            CollectionAssert.AreEqual(ReadPixel(composed, 1, 1), ReadPixel(composed, 2, 1));
+            CollectionAssert.AreNotEqual(ReadPixel(composed, 13, 1), ReadPixel(composed, 14, 1));
+        });
+    }
+
     private static BitmapSource CreateBitmap()
     {
         var bitmap = new RenderTargetBitmap(8, 8, 96, 96, PixelFormats.Pbgra32);
@@ -209,6 +506,45 @@ public sealed class OutputTests
         bitmap.Render(visual);
         bitmap.Freeze();
         return bitmap;
+    }
+
+    private static BitmapSource CreateCheckerboardBitmap(int width, int height)
+    {
+        var stride = width * 4;
+        var pixels = new byte[stride * height];
+        for (var y = 0; y < height; y++)
+        {
+            for (var x = 0; x < width; x++)
+            {
+                var offset = (y * stride) + (x * 4);
+                pixels[offset] = (x + y) % 2 == 0 ? (byte)0 : (byte)255;
+                pixels[offset + 1] = 0;
+                pixels[offset + 2] = (x + y) % 2 == 0 ? (byte)255 : (byte)0;
+                pixels[offset + 3] = 255;
+            }
+        }
+
+        var bitmap = BitmapSource.Create(
+            width,
+            height,
+            96,
+            96,
+            PixelFormats.Bgra32,
+            null,
+            pixels,
+            stride);
+        bitmap.Freeze();
+        return bitmap;
+    }
+
+    private static byte[] ReadPixel(BitmapSource bitmap, int x, int y)
+    {
+        var converted = bitmap.Format == PixelFormats.Bgra32
+            ? bitmap
+            : new FormatConvertedBitmap(bitmap, PixelFormats.Bgra32, null, 0);
+        var pixel = new byte[4];
+        converted.CopyPixels(new Int32Rect(x, y, 1, 1), pixel, 4, 0);
+        return pixel;
     }
 }
 

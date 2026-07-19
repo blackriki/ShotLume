@@ -1,20 +1,29 @@
 using System.Globalization;
 using System.Windows;
 using System.Windows.Media;
+using System.Windows.Media.Imaging;
 
 namespace LiteShot.App.Annotation;
 
 public static class AnnotationRenderer
 {
-    public static void Render(DrawingContext context, AnnotationDocument document)
+    private const int MosaicBlockSize = 12;
+
+    public static void Render(
+        DrawingContext context,
+        AnnotationDocument document,
+        MosaicRenderSource? mosaicSource = null)
     {
         foreach (var item in document.Items)
         {
-            RenderItem(context, item);
+            Render(context, item, mosaicSource);
         }
     }
 
-    private static void RenderItem(DrawingContext context, AnnotationItem item)
+    public static void Render(
+        DrawingContext context,
+        AnnotationItem item,
+        MosaicRenderSource? mosaicSource = null)
     {
         var brush = new SolidColorBrush(item.Style.Color);
         var pen = new Pen(brush, item.Style.LineWidth)
@@ -39,20 +48,41 @@ public static class AnnotationRenderer
                 DrawText(context, text, brush);
                 break;
             case MosaicAnnotation mosaic:
-                context.DrawRectangle(new SolidColorBrush(Color.FromArgb(150, 180, 180, 180)), null, ToRect(mosaic.Rect));
-                var gridPen = new Pen(new SolidColorBrush(Color.FromArgb(120, 80, 80, 80)), 1);
-                for (var x = mosaic.Rect.X; x < mosaic.Rect.Right; x += 12)
-                {
-                    context.DrawLine(gridPen, new Point(x, mosaic.Rect.Y), new Point(x, mosaic.Rect.Bottom));
-                }
-
-                for (var y = mosaic.Rect.Y; y < mosaic.Rect.Bottom; y += 12)
-                {
-                    context.DrawLine(gridPen, new Point(mosaic.Rect.X, y), new Point(mosaic.Rect.Right, y));
-                }
-
+                DrawMosaic(context, mosaic, mosaicSource);
                 break;
         }
+    }
+
+    public static MosaicRenderSource CreateMosaicSource(BitmapSource source)
+    {
+        var width = Math.Max(1, (source.PixelWidth + MosaicBlockSize - 1) / MosaicBlockSize);
+        var height = Math.Max(1, (source.PixelHeight + MosaicBlockSize - 1) / MosaicBlockSize);
+        var visual = new DrawingVisual();
+        RenderOptions.SetBitmapScalingMode(visual, BitmapScalingMode.HighQuality);
+        using (var context = visual.RenderOpen())
+        {
+            context.DrawImage(source, new Rect(0, 0, width, height));
+        }
+
+        var pixels = new RenderTargetBitmap(width, height, 96, 96, PixelFormats.Pbgra32);
+        pixels.Render(visual);
+        pixels.Freeze();
+        return new MosaicRenderSource(pixels, source.PixelWidth, source.PixelHeight);
+    }
+
+    public static void RenderSelection(DrawingContext context, AnnotationItem item)
+    {
+        var bounds = AnnotationHitTester.GetBounds(item);
+        if (bounds.IsEmpty)
+        {
+            return;
+        }
+
+        var pen = new Pen(Brushes.DeepSkyBlue, 1.5)
+        {
+            DashStyle = DashStyles.Dash
+        };
+        context.DrawRectangle(null, pen, bounds);
     }
 
     private static Rect ToRect(Geometry.PhysicalRect rect)
@@ -96,4 +126,28 @@ public static class AnnotationRenderer
             1);
         context.DrawText(formattedText, item.Origin);
     }
+
+    private static void DrawMosaic(
+        DrawingContext context,
+        MosaicAnnotation item,
+        MosaicRenderSource? source)
+    {
+        if (source is null)
+        {
+            return;
+        }
+
+        var bounds = new Geometry.PhysicalRect(0, 0, source.Width, source.Height);
+        var clipped = item.Rect.Intersect(bounds);
+        if (clipped.IsEmpty)
+        {
+            return;
+        }
+
+        context.PushClip(new RectangleGeometry(ToRect(clipped)));
+        context.DrawImage(source.Bitmap, new Rect(0, 0, source.Width, source.Height));
+        context.Pop();
+    }
 }
+
+public sealed record MosaicRenderSource(BitmapSource Bitmap, int Width, int Height);

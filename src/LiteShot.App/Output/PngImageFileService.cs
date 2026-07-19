@@ -40,10 +40,16 @@ public sealed class PngImageFileService
         }
 
         var visual = new DrawingVisual();
+        RenderOptions.SetBitmapScalingMode(visual, BitmapScalingMode.NearestNeighbor);
+        var mosaicSource = annotations.Items.Any(item => item is MosaicAnnotation)
+            ? AnnotationRenderer.CreateMosaicSource(source)
+            : null;
         using (var context = visual.RenderOpen())
         {
             context.DrawImage(source, new Rect(0, 0, source.PixelWidth, source.PixelHeight));
-            AnnotationRenderer.Render(context, annotations);
+            context.PushClip(new RectangleGeometry(new Rect(0, 0, source.PixelWidth, source.PixelHeight)));
+            AnnotationRenderer.Render(context, annotations, mosaicSource);
+            context.Pop();
         }
 
         var bitmap = new RenderTargetBitmap(source.PixelWidth, source.PixelHeight, 96, 96, PixelFormats.Pbgra32);
