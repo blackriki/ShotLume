@@ -30,4 +30,9 @@ internal readonly record struct CaptureToolbarState(
             tool == AnnotationTool.Text,
             ShowMosaicSize: false);
     }
+
+    public static bool IsLineWidthSelected(double currentLineWidth, double candidateLineWidth)
+    {
+        return Math.Abs(currentLineWidth - candidateLineWidth) < 0.01;
+    }
 }

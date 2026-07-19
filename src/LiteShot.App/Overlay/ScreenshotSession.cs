@@ -248,31 +248,6 @@ public sealed class ScreenshotSession
         Changed?.Invoke(this, EventArgs.Empty);
     }
 
-    public ScreenshotCancelAction GetCancelAction(bool hasPointerInteraction)
-    {
-        if (State == ScreenshotSessionState.EditingText)
-        {
-            return ScreenshotCancelAction.CancelText;
-        }
-
-        if (hasPointerInteraction || State == ScreenshotSessionState.DrawingAnnotation)
-        {
-            return ScreenshotCancelAction.CancelInteraction;
-        }
-
-        if (Tool != AnnotationTool.Select)
-        {
-            return ScreenshotCancelAction.ExitTool;
-        }
-
-        if (SelectedAnnotationId is not null)
-        {
-            return ScreenshotCancelAction.ClearAnnotationSelection;
-        }
-
-        return ScreenshotCancelAction.CancelSession;
-    }
-
     public void AddAnnotation(AnnotationItem item)
     {
         PreviewAnnotation = null;

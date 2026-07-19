@@ -148,7 +148,10 @@ public sealed class OverlayWindow : Window
         MouseMove += OnMouseMove;
         MouseUp += OnMouseUp;
         PreviewMouseLeftButtonDown += OnPreviewMouseLeftButtonDown;
-        PreviewMouseRightButtonDown += OnMouseRightButtonDown;
+        PreviewMouseRightButtonDown += OnPreviewMouseRightButtonDown;
+        PreviewMouseRightButtonUp += OnPreviewMouseRightButtonUp;
+        ContextMenuOpening += OnContextMenuOpening;
+        PreviewKeyDown += OnPreviewKeyDown;
         KeyDown += OnKeyDown;
         Closed += (_, _) => ClosePropertyPopup();
         Loaded += (_, _) =>
@@ -442,21 +445,58 @@ public sealed class OverlayWindow : Window
         var panel = new StackPanel { Orientation = Orientation.Horizontal };
         foreach (var width in new[] { 1d, 3d, 5d, 8d })
         {
+            var selected = CaptureToolbarState.IsLineWidthSelected(
+                _session.Style.LineWidth,
+                width);
+            var option = new Grid
+            {
+                Width = 32,
+                Height = 20
+            };
+            option.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(21) });
+            option.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(11) });
+
             var line = new Rectangle
             {
                 Width = 18,
                 Height = Math.Max(1, width),
                 RadiusX = width / 2,
-                RadiusY = width / 2
+                RadiusY = width / 2,
+                HorizontalAlignment = HorizontalAlignment.Left,
+                VerticalAlignment = VerticalAlignment.Center
             };
             line.SetBinding(Shape.FillProperty, new Binding(nameof(Control.Foreground))
             {
                 RelativeSource = new RelativeSource(RelativeSourceMode.FindAncestor, typeof(Control), 1)
             });
-            var button = CreatePopupOptionButton(line, $"\u7EBF\u5BBD {width:0}", () =>
+            option.Children.Add(line);
+
+            var check = new ShapePath
+            {
+                Data = Resource<System.Windows.Media.Geometry>("Icon.Complete"),
+                Width = 10,
+                Height = 10,
+                Stretch = Stretch.Uniform,
+                Stroke = Resource<Brush>("Accent.Selection"),
+                StrokeThickness = 2,
+                StrokeStartLineCap = PenLineCap.Round,
+                StrokeEndLineCap = PenLineCap.Round,
+                StrokeLineJoin = PenLineJoin.Round,
+                HorizontalAlignment = HorizontalAlignment.Right,
+                VerticalAlignment = VerticalAlignment.Center,
+                Visibility = selected ? Visibility.Visible : Visibility.Hidden,
+                IsHitTestVisible = false
+            };
+            Grid.SetColumn(check, 1);
+            option.Children.Add(check);
+
+            var button = CreatePopupOptionButton(option, $"\u7EBF\u5BBD {width:0}", () =>
             {
                 _session.Style.LineWidth = width;
             });
+            button.Width = 42;
+            button.MinWidth = 42;
+            button.Tag = selected ? "Active" : null;
             panel.Children.Add(button);
         }
 
@@ -842,12 +882,7 @@ public sealed class OverlayWindow : Window
             return;
         }
 
-        if (e.Key == Key.Escape)
-        {
-            HandleLayeredCancel();
-            e.Handled = true;
-        }
-        else if (e.Key == Key.Enter)
+        if (e.Key == Key.Enter)
         {
             ClosePropertyPopup();
             _session.Complete();
@@ -870,9 +905,46 @@ public sealed class OverlayWindow : Window
         }
     }
 
-    private void OnMouseRightButtonDown(object sender, MouseButtonEventArgs e)
+    private void OnPreviewKeyDown(object sender, KeyEventArgs e)
     {
-        HandleLayeredCancel();
+        if (e.Key != Key.Escape)
+        {
+            return;
+        }
+
+        e.Handled = true;
+        CancelCapture();
+    }
+
+    private void OnPreviewMouseRightButtonDown(object sender, MouseButtonEventArgs e)
+    {
+        if (e.ChangedButton != MouseButton.Right)
+        {
+            return;
+        }
+
+        CaptureMouse();
+        e.Handled = true;
+    }
+
+    private void OnPreviewMouseRightButtonUp(object sender, MouseButtonEventArgs e)
+    {
+        if (e.ChangedButton != MouseButton.Right)
+        {
+            return;
+        }
+
+        e.Handled = true;
+        if (!_dragging && IsMouseCaptured)
+        {
+            ReleaseMouseCapture();
+        }
+
+        CancelCapture();
+    }
+
+    private static void OnContextMenuOpening(object sender, ContextMenuEventArgs e)
+    {
         e.Handled = true;
     }
 
@@ -922,66 +994,15 @@ public sealed class OverlayWindow : Window
         };
     }
 
-    private bool CancelCurrentInteraction(bool restoreSelection)
-    {
-        var hadInteraction = _dragging
-            || _penPoints is not null
-            || _session.PreviewAnnotation is not null
-            || _session.State is ScreenshotSessionState.DrawingAnnotation
-                or ScreenshotSessionState.MovingRegion
-                or ScreenshotSessionState.ResizingRegion;
-        if (!hadInteraction)
-        {
-            return false;
-        }
-
-        StopDragging();
-        _penPoints = null;
-        _session.SetPreviewAnnotation(null);
-        if (_session.State == ScreenshotSessionState.DrawingAnnotation)
-        {
-            _session.FinishAnnotationInteraction();
-        }
-        else if (_session.State is ScreenshotSessionState.SelectingRegion
-            or ScreenshotSessionState.MovingRegion
-            or ScreenshotSessionState.ResizingRegion)
-        {
-            if (restoreSelection)
-            {
-                _session.UpdateSelection(_selectionAtDragStart);
-            }
-
-            _session.FinishRegionInteraction();
-        }
-
-        return true;
-    }
-
-    private void HandleLayeredCancel()
+    private void CancelCapture()
     {
         ClosePropertyPopup();
-        var hasPointerInteraction = _dragging
-            || _penPoints is not null
-            || _session.PreviewAnnotation is not null;
-        switch (_session.GetCancelAction(hasPointerInteraction))
+        if (IsMouseCaptured)
         {
-            case ScreenshotCancelAction.CancelText:
-                FinishTextEdit(commit: false);
-                Focus();
-                break;
-            case ScreenshotCancelAction.CancelInteraction:
-                CancelCurrentInteraction(restoreSelection: true);
-                break;
-            case ScreenshotCancelAction.ExitTool:
-                _session.Tool = AnnotationTool.Select;
-                break;
-            case ScreenshotCancelAction.ClearAnnotationSelection:
-                _session.SelectAnnotation(null);
-                break;
-            case ScreenshotCancelAction.CancelSession:
-                _session.Cancel();
-                break;
+            ReleaseMouseCapture();
         }
+
+        _session.Cancel();
     }
 
     private void StartDragging()

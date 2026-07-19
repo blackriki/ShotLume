@@ -186,7 +186,7 @@ Run this section after every change to the capture overlay.
 10. Press `Ctrl+Z` and confirm the most recent add or delete operation is undone.
 11. Press `Ctrl+Y` and confirm the undone operation is restored.
 12. Activate select, rectangle, arrow, pen, text, and mosaic in turn; double-click inside the region and confirm capture completes without adding an annotation or text editor.
-13. Repeatedly right-click while editing text, drawing, using a tool, and selecting an annotation; confirm one layer is cancelled at a time and the final right-click exits capture.
+13. Press `Esc` and right-click while editing text, drawing, using a tool, and selecting an annotation; confirm either input immediately exits the whole capture session and right-click does not open a desktop or application context menu.
 14. Click pen, delete, undo, and redo; confirm none of these actions creates a new capture region.
 15. Move a region containing annotations and confirm annotation coordinates remain fixed relative to the region.
 16. Click every toolbar control and confirm no selection or annotation is created underneath it.
@@ -207,3 +207,5 @@ Run this section at 100%, 125%, 150%, and 200% display scaling.
 10. Create selections near every display edge; confirm the toolbar chooses below, above, or inside placement without leaving the visible display.
 11. On mixed-DPI multi-monitor systems, confirm the toolbar is placed on the display containing the largest part of the selection.
 12. Confirm icons, tooltips, the size badge, and toolbar separators remain sharp and uncut at each tested scale.
+13. Open the line-width popover at each available width and confirm the current width has a restrained active background plus a visible blue checkmark.
+14. Confirm the color command uses a recognizable droplet icon and does not resemble a prohibition sign.

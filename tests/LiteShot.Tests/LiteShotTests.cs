@@ -482,30 +482,29 @@ public sealed class ScreenshotSessionTests
         Assert.AreEqual(0, session.Annotations.Items.Count);
     }
 
-    [TestMethod]
-    public void CancelActionFollowsTheExpectedLayers()
+    [DataTestMethod]
+    [DataRow(AnnotationTool.Select)]
+    [DataRow(AnnotationTool.Rectangle)]
+    [DataRow(AnnotationTool.Arrow)]
+    [DataRow(AnnotationTool.Pen)]
+    [DataRow(AnnotationTool.Text)]
+    [DataRow(AnnotationTool.Mosaic)]
+    public void DirectCancelEndsTheEntireSessionForEveryActiveTool(AnnotationTool tool)
     {
         var session = CreateReadySession();
-        session.Tool = AnnotationTool.Text;
-        Assert.AreEqual(ScreenshotCancelAction.ExitTool, session.GetCancelAction(false));
-        Assert.IsTrue(session.TryBeginTextEditing());
-        Assert.AreEqual(ScreenshotCancelAction.CancelText, session.GetCancelAction(false));
-        session.FinishTextEditing();
+        session.Tool = tool;
+        if (tool == AnnotationTool.Text)
+        {
+            Assert.IsTrue(session.TryBeginTextEditing());
+        }
+        else if (tool != AnnotationTool.Select)
+        {
+            Assert.IsTrue(session.TryBeginAnnotation());
+        }
 
-        session.Tool = AnnotationTool.Pen;
-        Assert.IsTrue(session.TryBeginAnnotation());
-        Assert.AreEqual(ScreenshotCancelAction.CancelInteraction, session.GetCancelAction(true));
-        session.FinishAnnotationInteraction();
+        session.Cancel();
 
-        session.Tool = AnnotationTool.Select;
-        var annotation = new RectangleAnnotation(new PhysicalRect(1, 1, 20, 20), session.Style);
-        session.AddAnnotation(annotation);
-        session.SelectAnnotation(annotation.Id);
-        Assert.AreEqual(
-            ScreenshotCancelAction.ClearAnnotationSelection,
-            session.GetCancelAction(false));
-        session.SelectAnnotation(null);
-        Assert.AreEqual(ScreenshotCancelAction.CancelSession, session.GetCancelAction(false));
+        Assert.AreEqual(ScreenshotSessionState.Cancelled, session.State);
     }
 
     [TestMethod]
@@ -641,6 +640,44 @@ public sealed class CaptureUiTests
         Assert.IsFalse(mosaic.ShowLineWidth);
         Assert.IsFalse(mosaic.ShowFontSize);
         Assert.IsFalse(mosaic.ShowMosaicSize);
+    }
+
+    [TestMethod]
+    public void LineWidthSelectionMatchesTheCurrentStyleValue()
+    {
+        Assert.IsTrue(CaptureToolbarState.IsLineWidthSelected(3, 3));
+        Assert.IsTrue(CaptureToolbarState.IsLineWidthSelected(3, 3.005));
+        Assert.IsFalse(CaptureToolbarState.IsLineWidthSelected(3, 5));
+    }
+
+    [TestMethod]
+    public void ColorToolbarIconUsesATallDropletSilhouette()
+    {
+        StaTest.Run(() =>
+        {
+            var ownsApplication = Application.Current is null;
+            var application = Application.Current ?? new Application();
+            try
+            {
+                var dictionary = new ResourceDictionary
+                {
+                    Source = new Uri(
+                        "/LiteShot.App;component/Icons/ToolbarIcons.xaml",
+                        UriKind.Relative)
+                };
+                var geometry = (Geometry)dictionary["Icon.Color"];
+
+                Assert.IsTrue(geometry.Bounds.Height > geometry.Bounds.Width);
+                Assert.IsTrue(geometry.Bounds.Top < 4);
+            }
+            finally
+            {
+                if (ownsApplication)
+                {
+                    application.Shutdown();
+                }
+            }
+        });
     }
 
     [TestMethod]
