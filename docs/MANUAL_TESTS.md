@@ -207,5 +207,5 @@ Run this section at 100%, 125%, 150%, and 200% display scaling.
 10. Create selections near every display edge; confirm the toolbar chooses below, above, or inside placement without leaving the visible display.
 11. On mixed-DPI multi-monitor systems, confirm the toolbar is placed on the display containing the largest part of the selection.
 12. Confirm icons, tooltips, the size badge, and toolbar separators remain sharp and uncut at each tested scale.
-13. Open the line-width popover at each available width and confirm the current width has a restrained active background plus a visible blue checkmark.
+13. Open the line-width popover at each available width and confirm the current width uses the same restrained active treatment as the selected drawing tool, without an additional checkmark.
 14. Confirm the color command uses a recognizable droplet icon and does not resemble a prohibition sign.

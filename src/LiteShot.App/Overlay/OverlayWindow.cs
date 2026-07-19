@@ -448,54 +448,23 @@ public sealed class OverlayWindow : Window
             var selected = CaptureToolbarState.IsLineWidthSelected(
                 _session.Style.LineWidth,
                 width);
-            var option = new Grid
-            {
-                Width = 32,
-                Height = 20
-            };
-            option.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(21) });
-            option.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(11) });
-
             var line = new Rectangle
             {
                 Width = 18,
                 Height = Math.Max(1, width),
                 RadiusX = width / 2,
                 RadiusY = width / 2,
-                HorizontalAlignment = HorizontalAlignment.Left,
                 VerticalAlignment = VerticalAlignment.Center
             };
             line.SetBinding(Shape.FillProperty, new Binding(nameof(Control.Foreground))
             {
                 RelativeSource = new RelativeSource(RelativeSourceMode.FindAncestor, typeof(Control), 1)
             });
-            option.Children.Add(line);
 
-            var check = new ShapePath
-            {
-                Data = Resource<System.Windows.Media.Geometry>("Icon.Complete"),
-                Width = 10,
-                Height = 10,
-                Stretch = Stretch.Uniform,
-                Stroke = Resource<Brush>("Accent.Selection"),
-                StrokeThickness = 2,
-                StrokeStartLineCap = PenLineCap.Round,
-                StrokeEndLineCap = PenLineCap.Round,
-                StrokeLineJoin = PenLineJoin.Round,
-                HorizontalAlignment = HorizontalAlignment.Right,
-                VerticalAlignment = VerticalAlignment.Center,
-                Visibility = selected ? Visibility.Visible : Visibility.Hidden,
-                IsHitTestVisible = false
-            };
-            Grid.SetColumn(check, 1);
-            option.Children.Add(check);
-
-            var button = CreatePopupOptionButton(option, $"\u7EBF\u5BBD {width:0}", () =>
+            var button = CreatePopupOptionButton(line, $"\u7EBF\u5BBD {width:0}", () =>
             {
                 _session.Style.LineWidth = width;
             });
-            button.Width = 42;
-            button.MinWidth = 42;
             button.Tag = selected ? "Active" : null;
             panel.Children.Add(button);
         }
