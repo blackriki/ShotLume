@@ -1,5 +1,8 @@
 using System.Windows;
+using System.Windows.Automation;
 using System.Windows.Controls;
+using System.Windows.Controls.Primitives;
+using System.Windows.Data;
 using System.Windows.Input;
 using System.Windows.Media;
 using System.Windows.Media.Imaging;
@@ -10,21 +13,45 @@ using LiteShot.App.Diagnostics;
 using LiteShot.App.Geometry;
 using LiteShot.App.Output;
 using Microsoft.Win32;
+using ShapePath = System.Windows.Shapes.Path;
 
 namespace LiteShot.App.Overlay;
 
 public sealed class OverlayWindow : Window
 {
-    private const double HandleDip = 7;
+    private static readonly (string ResourceKey, string Name)[] AnnotationPalette =
+    [
+        ("Annotation.Red", "\u7EA2\u8272"),
+        ("Annotation.Orange", "\u6A59\u8272"),
+        ("Annotation.Yellow", "\u9EC4\u8272"),
+        ("Annotation.Green", "\u7EFF\u8272"),
+        ("Annotation.Blue", "\u84DD\u8272"),
+        ("Annotation.Purple", "\u7D2B\u8272"),
+        ("Annotation.Black", "\u9ED1\u8272"),
+        ("Annotation.White", "\u767D\u8272")
+    ];
+
     private readonly ScreenshotSession _session;
     private readonly MonitorInfo _monitor;
     private readonly WindowHitTestService _windowHitTestService;
-    private readonly Canvas _canvas = new();
-    private readonly Rectangle _selectionVisual = new() { Stroke = Brushes.DeepSkyBlue, StrokeThickness = 2, Fill = Brushes.Transparent, IsHitTestVisible = false };
-    private readonly Rectangle _snapVisual = new() { Stroke = Brushes.Orange, StrokeThickness = 2, Fill = Brushes.Transparent, Visibility = Visibility.Collapsed, IsHitTestVisible = false };
+    private readonly Canvas _canvas = new() { ClipToBounds = true };
+    private readonly ShapePath _dimVisual = new() { IsHitTestVisible = false };
+    private readonly Rectangle _selectionVisual = new() { Fill = Brushes.Transparent, IsHitTestVisible = false };
+    private readonly Rectangle _snapVisual = new() { StrokeThickness = 1, Fill = Brushes.Transparent, Visibility = Visibility.Collapsed, IsHitTestVisible = false };
     private readonly AnnotationLayer _annotationLayer;
-    private readonly TextBlock _sizeText = new() { Foreground = Brushes.White, Background = Brushes.Black, Padding = new Thickness(4, 2, 4, 2), IsHitTestVisible = false };
-    private readonly StackPanel _toolbar = new() { Orientation = Orientation.Horizontal, Background = Brushes.White };
+    private readonly TextBlock _sizeText = new() { Foreground = Brushes.White, IsHitTestVisible = false };
+    private readonly Border _sizeBadge = new() { IsHitTestVisible = false };
+    private readonly StackPanel _toolbar = new() { Orientation = Orientation.Horizontal };
+    private readonly Border _toolbarContainer = new();
+    private readonly StackPanel _propertyGroup = new() { Orientation = Orientation.Horizontal };
+    private readonly Popup _propertyPopup = new()
+    {
+        AllowsTransparency = true,
+        Placement = PlacementMode.Top,
+        PopupAnimation = PopupAnimation.None,
+        StaysOpen = false,
+        VerticalOffset = -4
+    };
 #if DEBUG
     private readonly TextBlock _debugText = new()
     {
@@ -38,9 +65,14 @@ public sealed class OverlayWindow : Window
 #endif
     private readonly Dictionary<AnnotationTool, Button> _toolButtons = [];
     private readonly List<Rectangle> _selectionHandles = [];
+    private Border _afterPropertiesSeparator = null!;
+    private Button _colorButton = null!;
+    private Button _lineWidthButton = null!;
+    private Button _fontSizeButton = null!;
     private Button _deleteButton = null!;
     private Button _undoButton = null!;
     private Button _redoButton = null!;
+    private Button? _openPropertyButton;
     private Point _dragStartDip;
     private PhysicalRect? _selectionAtDragStart;
     private SelectionHandle _dragHandle = SelectionHandle.None;
@@ -82,15 +114,17 @@ public sealed class OverlayWindow : Window
         Content = _canvas;
         Cursor = Cursors.Cross;
 
+        ApplyVisualResources();
         AddScreenshotImage();
+        _canvas.Children.Add(_dimVisual);
         _canvas.Children.Add(_snapVisual);
         _canvas.Children.Add(_annotationLayer);
         _canvas.Children.Add(_selectionVisual);
         BuildSelectionHandles();
-        _canvas.Children.Add(_sizeText);
+        _canvas.Children.Add(_sizeBadge);
         BuildToolbar();
-        _canvas.Children.Add(_toolbar);
-        _toolbar.Visibility = Visibility.Collapsed;
+        _canvas.Children.Add(_toolbarContainer);
+        _toolbarContainer.Visibility = Visibility.Collapsed;
 #if DEBUG
         if (interactionDebugEnabled)
         {
@@ -112,11 +146,38 @@ public sealed class OverlayWindow : Window
         MouseUp += OnMouseUp;
         PreviewMouseRightButtonDown += OnMouseRightButtonDown;
         KeyDown += OnKeyDown;
+        Closed += (_, _) => ClosePropertyPopup();
         Loaded += (_, _) =>
         {
             Focus();
+            Redraw();
             UpdateDebugInfo();
         };
+    }
+
+    private void ApplyVisualResources()
+    {
+        _selectionVisual.Stroke = Resource<Brush>("Accent.Selection");
+        _selectionVisual.StrokeThickness = 1 / Math.Max(_monitor.DpiScaleX, _monitor.DpiScaleY);
+        _snapVisual.Stroke = Resource<Brush>("Accent.Selection");
+        _dimVisual.Fill = Resource<Brush>("Overlay.InitialDim");
+
+        _sizeText.FontFamily = new FontFamily("Segoe UI Variable, Microsoft YaHei UI, Segoe UI");
+        _sizeText.FontSize = Resource<double>("SizeBadge.FontSize");
+        _sizeText.FontWeight = FontWeights.SemiBold;
+        _sizeBadge.Background = Resource<Brush>("Toolbar.SizeBadge");
+        _sizeBadge.CornerRadius = Resource<CornerRadius>("SizeBadge.CornerRadius");
+        _sizeBadge.Padding = Resource<Thickness>("SizeBadge.Padding");
+        _sizeBadge.Child = _sizeText;
+
+        _toolbarContainer.Height = Resource<double>("Toolbar.Height");
+        _toolbarContainer.Padding = Resource<Thickness>("Toolbar.Padding");
+        _toolbarContainer.Background = Resource<Brush>("Toolbar.Surface");
+        _toolbarContainer.BorderBrush = Resource<Brush>("Toolbar.Border");
+        _toolbarContainer.BorderThickness = new Thickness(1);
+        _toolbarContainer.CornerRadius = Resource<CornerRadius>("Toolbar.CornerRadius");
+        _toolbarContainer.Child = _toolbar;
+        _toolbarContainer.SnapsToDevicePixels = true;
     }
 
     private void AddScreenshotImage()
@@ -133,24 +194,68 @@ public sealed class OverlayWindow : Window
             Source = cropped,
             Width = Width,
             Height = Height,
-            Stretch = Stretch.Fill,
-            Opacity = 0.84
+            Stretch = Stretch.Fill
         });
     }
 
     private void BuildToolbar()
     {
-        AddToolButton("\u9009", AnnotationTool.Select, "\u9009\u62E9\u548C\u8C03\u6574\u622A\u56FE\u533A\u57DF");
-        AddToolButton("\u77E9", AnnotationTool.Rectangle, "\u77E9\u5F62");
-        AddToolButton("\u7BAD", AnnotationTool.Arrow, "\u7BAD\u5934");
-        AddToolButton("\u7B14", AnnotationTool.Pen, "\u81EA\u7531\u753B\u7B14");
-        AddToolButton("\u5B57", AnnotationTool.Text, "\u6587\u5B57");
-        AddToolButton("\u7801", AnnotationTool.Mosaic, "\u9A6C\u8D5B\u514B");
-        _deleteButton = AddCommandButton("\u5220", () => _session.DeleteSelected(), "\u5220\u9664\u9009\u4E2D\u6807\u6CE8");
-        _undoButton = AddCommandButton("\u64A4", () => _session.Undo(), "\u64A4\u9500");
-        _redoButton = AddCommandButton("\u91CD", () => _session.Redo(), "\u91CD\u505A");
-        AddCommandButton("\u5B58", SavePng, "\u4FDD\u5B58 PNG");
-        AddCommandButton("\u5B8C", () => _session.Complete(), "\u5B8C\u6210 (Enter)");
+        AddToolButton("Icon.Select", AnnotationTool.Select, "\u9009\u62E9\u548C\u8C03\u6574");
+        AddToolButton("Icon.Rectangle", AnnotationTool.Rectangle, "\u77E9\u5F62");
+        AddToolButton("Icon.Arrow", AnnotationTool.Arrow, "\u7BAD\u5934");
+        AddToolButton("Icon.Pen", AnnotationTool.Pen, "\u753B\u7B14");
+        AddToolButton("Icon.Text", AnnotationTool.Text, "\u6587\u5B57");
+        AddToolButton("Icon.Mosaic", AnnotationTool.Mosaic, "\u9A6C\u8D5B\u514B");
+        AddSeparator();
+
+        _colorButton = AddPropertyButton(
+            "Icon.Color",
+            "\u989C\u8272",
+            button => TogglePropertyPopup(button, BuildColorOptions()));
+        _lineWidthButton = AddPropertyButton(
+            "Icon.LineWidth",
+            "\u7EBF\u5BBD",
+            button => TogglePropertyPopup(button, BuildLineWidthOptions()));
+        _fontSizeButton = AddPropertyButton(
+            "Icon.FontSize",
+            "\u5B57\u53F7",
+            button => TogglePropertyPopup(button, BuildFontSizeOptions()));
+        _toolbar.Children.Add(_propertyGroup);
+        _afterPropertiesSeparator = AddSeparator();
+
+        _deleteButton = AddCommandButton(
+            _toolbar,
+            "Icon.Delete",
+            () => ExecuteToolbarCommand(CaptureToolbarCommand.Delete),
+            "\u5220\u9664 (Delete)");
+        _undoButton = AddCommandButton(
+            _toolbar,
+            "Icon.Undo",
+            () => ExecuteToolbarCommand(CaptureToolbarCommand.Undo),
+            "\u64A4\u9500 (Ctrl+Z)");
+        _redoButton = AddCommandButton(
+            _toolbar,
+            "Icon.Redo",
+            () => ExecuteToolbarCommand(CaptureToolbarCommand.Redo),
+            "\u91CD\u505A (Ctrl+Y)");
+        AddSeparator();
+
+        AddCommandButton(
+            _toolbar,
+            "Icon.Save",
+            () => ExecuteToolbarCommand(CaptureToolbarCommand.Save),
+            "\u4FDD\u5B58 PNG");
+        AddCommandButton(
+            _toolbar,
+            "Icon.Cancel",
+            () => ExecuteToolbarCommand(CaptureToolbarCommand.Cancel),
+            "\u53D6\u6D88\u622A\u56FE (Esc)");
+        AddCommandButton(
+            _toolbar,
+            "Icon.Complete",
+            () => ExecuteToolbarCommand(CaptureToolbarCommand.Complete),
+            "\u5B8C\u6210\u5E76\u590D\u5236 (Enter)",
+            "ToolbarPrimaryButtonStyle");
         UpdateToolButtons();
     }
 
@@ -158,13 +263,25 @@ public sealed class OverlayWindow : Window
     {
         for (var index = 0; index < 8; index++)
         {
+            var corner = index is 0 or 2 or 4 or 6;
+            var horizontalEdge = index is 1 or 5;
             var handle = new Rectangle
             {
-                Width = 8,
-                Height = 8,
+                Width = corner
+                    ? Resource<double>("Selection.CornerHandleSize")
+                    : horizontalEdge
+                        ? Resource<double>("Selection.EdgeHandleLong")
+                        : Resource<double>("Selection.EdgeHandleShort"),
+                Height = corner
+                    ? Resource<double>("Selection.CornerHandleSize")
+                    : horizontalEdge
+                        ? Resource<double>("Selection.EdgeHandleShort")
+                        : Resource<double>("Selection.EdgeHandleLong"),
                 Fill = Brushes.White,
-                Stroke = Brushes.DeepSkyBlue,
+                Stroke = Resource<Brush>("Accent.Selection"),
                 StrokeThickness = 1,
+                RadiusX = 2,
+                RadiusY = 2,
                 IsHitTestVisible = false,
                 Visibility = Visibility.Collapsed
             };
@@ -173,33 +290,248 @@ public sealed class OverlayWindow : Window
         }
     }
 
-    private void AddToolButton(string text, AnnotationTool tool, string toolTip)
+    private void AddToolButton(string iconKey, AnnotationTool tool, string toolTip)
     {
-        var button = AddCommandButton(text, () =>
+        var button = AddCommandButton(_toolbar, iconKey, () =>
         {
             _session.Tool = tool;
         }, toolTip);
         _toolButtons.Add(tool, button);
     }
 
-    private Button AddCommandButton(string text, Action action, string toolTip)
+    private Button AddPropertyButton(
+        string iconKey,
+        string toolTip,
+        Action<Button> openPopup)
+    {
+        var button = CreateIconButton(iconKey, toolTip, "ToolbarIconButtonStyle");
+        button.Click += (_, e) =>
+        {
+            FinishTextEdit(commit: true);
+            openPopup(button);
+            Focus();
+            e.Handled = true;
+        };
+        _propertyGroup.Children.Add(button);
+        return button;
+    }
+
+    private Button AddCommandButton(
+        Panel target,
+        string iconKey,
+        Action action,
+        string toolTip,
+        string styleKey = "ToolbarIconButtonStyle")
+    {
+        var button = CreateIconButton(iconKey, toolTip, styleKey);
+        button.Click += (_, e) =>
+        {
+            FinishTextEdit(commit: true);
+            ClosePropertyPopup();
+            action();
+            Focus();
+            e.Handled = true;
+        };
+        target.Children.Add(button);
+        return button;
+    }
+
+    private Button CreateIconButton(string iconKey, string toolTip, string styleKey)
     {
         var button = new Button
         {
-            Content = text,
-            MinWidth = 34,
-            Height = 28,
-            Margin = new Thickness(2),
+            Content = CreateIcon(iconKey),
+            Style = Resource<Style>(styleKey),
             ToolTip = toolTip
         };
-        button.Click += (_, _) =>
-        {
-            FinishTextEdit(commit: true);
-            action();
-            Focus();
-        };
-        _toolbar.Children.Add(button);
+        AutomationProperties.SetName(button, toolTip);
         return button;
+    }
+
+    private FrameworkElement CreateIcon(string iconKey)
+    {
+        var icon = new ShapePath
+        {
+            Data = Resource<System.Windows.Media.Geometry>(iconKey),
+            Width = Resource<double>("Toolbar.IconSize"),
+            Height = Resource<double>("Toolbar.IconSize"),
+            Stretch = Stretch.Uniform,
+            StrokeThickness = 1.7,
+            StrokeStartLineCap = PenLineCap.Round,
+            StrokeEndLineCap = PenLineCap.Round,
+            StrokeLineJoin = PenLineJoin.Round,
+            SnapsToDevicePixels = true
+        };
+        icon.SetBinding(Shape.StrokeProperty, new Binding(nameof(Control.Foreground))
+        {
+            RelativeSource = new RelativeSource(RelativeSourceMode.FindAncestor, typeof(Control), 1)
+        });
+        return icon;
+    }
+
+    private Border AddSeparator()
+    {
+        var separator = new Border
+        {
+            Style = Resource<Style>("ToolbarSeparatorStyle")
+        };
+        _toolbar.Children.Add(separator);
+        return separator;
+    }
+
+    private void ExecuteToolbarCommand(CaptureToolbarCommand command)
+    {
+        CaptureToolbarCommandRouter.Execute(command, _session, SavePng);
+    }
+
+    private UIElement BuildColorOptions()
+    {
+        var panel = new UniformGrid
+        {
+            Rows = 1,
+            Columns = AnnotationPalette.Length
+        };
+        foreach (var (resourceKey, name) in AnnotationPalette)
+        {
+            var brush = Resource<SolidColorBrush>(resourceKey);
+            var selected = brush.Color == _session.Style.Color;
+            var swatch = new Border
+            {
+                Width = 18,
+                Height = 18,
+                Background = brush,
+                BorderBrush = selected
+                    ? Resource<Brush>("Toolbar.Icon")
+                    : Resource<Brush>("Toolbar.Border"),
+                BorderThickness = selected ? new Thickness(2) : new Thickness(1),
+                CornerRadius = new CornerRadius(4)
+            };
+            var button = new Button
+            {
+                Width = 28,
+                Height = 28,
+                Margin = new Thickness(1),
+                Content = swatch,
+                Style = Resource<Style>("ToolbarPopoverOptionStyle"),
+                ToolTip = name
+            };
+            AutomationProperties.SetName(button, name);
+            button.Click += (_, e) =>
+            {
+                _session.Style.Color = brush.Color;
+                ClosePropertyPopup();
+                Focus();
+                e.Handled = true;
+            };
+            panel.Children.Add(button);
+        }
+
+        return WrapPopupContent(panel);
+    }
+
+    private UIElement BuildLineWidthOptions()
+    {
+        var panel = new StackPanel { Orientation = Orientation.Horizontal };
+        foreach (var width in new[] { 1d, 3d, 5d, 8d })
+        {
+            var line = new Rectangle
+            {
+                Width = 18,
+                Height = Math.Max(1, width),
+                RadiusX = width / 2,
+                RadiusY = width / 2
+            };
+            line.SetBinding(Shape.FillProperty, new Binding(nameof(Control.Foreground))
+            {
+                RelativeSource = new RelativeSource(RelativeSourceMode.FindAncestor, typeof(Control), 1)
+            });
+            var button = CreatePopupOptionButton(line, $"\u7EBF\u5BBD {width:0}", () =>
+            {
+                _session.Style.LineWidth = width;
+            });
+            panel.Children.Add(button);
+        }
+
+        return WrapPopupContent(panel);
+    }
+
+    private UIElement BuildFontSizeOptions()
+    {
+        var panel = new StackPanel { Orientation = Orientation.Horizontal };
+        foreach (var size in new[] { 16d, 20d, 24d, 32d })
+        {
+            var label = new TextBlock
+            {
+                Text = size.ToString("0"),
+                Foreground = Brushes.White,
+                FontSize = 12,
+                FontWeight = FontWeights.SemiBold,
+                VerticalAlignment = VerticalAlignment.Center
+            };
+            panel.Children.Add(CreatePopupOptionButton(label, $"\u5B57\u53F7 {size:0}", () =>
+            {
+                _session.Style.FontSize = size;
+            }));
+        }
+
+        return WrapPopupContent(panel);
+    }
+
+    private Button CreatePopupOptionButton(
+        UIElement content,
+        string accessibleName,
+        Action action)
+    {
+        var button = new Button
+        {
+            Content = content,
+            Style = Resource<Style>("ToolbarPopoverOptionStyle"),
+            ToolTip = accessibleName
+        };
+        AutomationProperties.SetName(button, accessibleName);
+        button.Click += (_, e) =>
+        {
+            action();
+            ClosePropertyPopup();
+            Focus();
+            e.Handled = true;
+        };
+        return button;
+    }
+
+    private Border WrapPopupContent(UIElement content)
+    {
+        return new Border
+        {
+            Padding = new Thickness(5),
+            Background = Resource<Brush>("Toolbar.PopupSurface"),
+            BorderBrush = Resource<Brush>("Toolbar.Border"),
+            BorderThickness = new Thickness(1),
+            CornerRadius = Resource<CornerRadius>("Toolbar.CornerRadius"),
+            Child = content
+        };
+    }
+
+    private void TogglePropertyPopup(Button anchor, UIElement content)
+    {
+        if (_propertyPopup.IsOpen && ReferenceEquals(_openPropertyButton, anchor))
+        {
+            ClosePropertyPopup();
+            return;
+        }
+
+        ClosePropertyPopup();
+        _openPropertyButton = anchor;
+        _propertyPopup.PlacementTarget = anchor;
+        _propertyPopup.Child = content;
+        _propertyPopup.IsOpen = true;
+    }
+
+    private void ClosePropertyPopup()
+    {
+        _propertyPopup.IsOpen = false;
+        _propertyPopup.Child = null;
+        _openPropertyButton = null;
     }
 
     private void OnMouseDown(object sender, MouseButtonEventArgs e)
@@ -215,6 +547,7 @@ public sealed class OverlayWindow : Window
             return;
         }
 
+        ClosePropertyPopup();
         Focus();
         if (FinishTextEdit(commit: true))
         {
@@ -482,6 +815,7 @@ public sealed class OverlayWindow : Window
         }
         else if (e.Key == Key.Enter)
         {
+            ClosePropertyPopup();
             _session.Complete();
             e.Handled = true;
         }
@@ -591,6 +925,7 @@ public sealed class OverlayWindow : Window
 
     private void HandleLayeredCancel()
     {
+        ClosePropertyPopup();
         var hasPointerInteraction = _dragging
             || _penPoints is not null
             || _session.PreviewAnnotation is not null;
@@ -652,8 +987,8 @@ public sealed class OverlayWindow : Window
     {
         var selection = _session.Selection;
         _selectionVisual.Visibility = selection is null ? Visibility.Collapsed : Visibility.Visible;
-        _sizeText.Visibility = selection is null ? Visibility.Collapsed : Visibility.Visible;
-        _toolbar.Visibility = selection is null ? Visibility.Collapsed : Visibility.Visible;
+        _sizeBadge.Visibility = Visibility.Collapsed;
+        _toolbarContainer.Visibility = Visibility.Collapsed;
         var showResizeHandles = selection is not null && _session.Annotations.Items.Count == 0;
         foreach (var handle in _selectionHandles)
         {
@@ -661,8 +996,10 @@ public sealed class OverlayWindow : Window
         }
 
         UpdateToolButtons();
+        UpdateDimVisual(selection);
         if (selection is null)
         {
+            ClosePropertyPopup();
             return;
         }
 
@@ -672,11 +1009,55 @@ public sealed class OverlayWindow : Window
         _selectionVisual.Width = dip.Width;
         _selectionVisual.Height = dip.Height;
         PositionSelectionHandles(dip);
-        _sizeText.Text = $"{selection.Value.Width} x {selection.Value.Height}";
-        Canvas.SetLeft(_sizeText, dip.X);
-        Canvas.SetTop(_sizeText, Math.Max(0, dip.Y - 28));
-        Canvas.SetLeft(_toolbar, Math.Min(Math.Max(0, dip.X), Math.Max(0, Width - 430)));
-        Canvas.SetTop(_toolbar, dip.Y + dip.Height + 8 < Height ? dip.Y + dip.Height + 8 : Math.Max(0, dip.Y - 38));
+        var isToolbarHost = OverlayLayout.IsToolbarHost(
+            selection.Value,
+            _monitor,
+            _session.Monitors);
+        if (!isToolbarHost)
+        {
+            ClosePropertyPopup();
+            return;
+        }
+
+        _sizeText.Text = $"{selection.Value.Width} \u00D7 {selection.Value.Height} px";
+        _sizeBadge.Visibility = Visibility.Visible;
+        _sizeBadge.Measure(new Size(double.PositiveInfinity, double.PositiveInfinity));
+        var badgePoint = OverlayLayout.PositionSizeBadge(
+            dip,
+            _sizeBadge.DesiredSize,
+            new Size(Width, Height),
+            Resource<double>("SizeBadge.Gap"));
+        Canvas.SetLeft(_sizeBadge, badgePoint.X);
+        Canvas.SetTop(_sizeBadge, badgePoint.Y);
+
+        _toolbarContainer.Visibility = Visibility.Visible;
+        _toolbarContainer.Measure(new Size(double.PositiveInfinity, Resource<double>("Toolbar.Height")));
+        var toolbarPoint = OverlayLayout.PositionToolbar(
+            dip,
+            _toolbarContainer.DesiredSize,
+            new Size(Width, Height),
+            Resource<double>("Toolbar.Gap"));
+        Canvas.SetLeft(_toolbarContainer, toolbarPoint.X);
+        Canvas.SetTop(_toolbarContainer, toolbarPoint.Y);
+    }
+
+    private void UpdateDimVisual(PhysicalRect? selection)
+    {
+        var geometry = new GeometryGroup
+        {
+            FillRule = FillRule.EvenOdd
+        };
+        geometry.Children.Add(new RectangleGeometry(new Rect(0, 0, Width, Height)));
+        if (selection is not null)
+        {
+            geometry.Children.Add(new RectangleGeometry(ToLocalDip(selection.Value)));
+        }
+
+        geometry.Freeze();
+        _dimVisual.Data = geometry;
+        _dimVisual.Fill = selection is null
+            ? Resource<Brush>("Overlay.InitialDim")
+            : Resource<Brush>("Overlay.Dim");
     }
 
     private void UpdateDebugInfo()
@@ -698,26 +1079,50 @@ public sealed class OverlayWindow : Window
 
     private void UpdateToolButtons()
     {
+        var state = CaptureToolbarState.FromSession(_session);
         foreach (var pair in _toolButtons)
         {
-            pair.Value.Background = pair.Key == _session.Tool
-                ? Brushes.LightSkyBlue
-                : SystemColors.ControlBrush;
+            pair.Value.Tag = pair.Key == state.ActiveTool
+                ? "Active"
+                : null;
         }
 
         if (_deleteButton is not null)
         {
-            _deleteButton.IsEnabled = _session.CanDelete;
+            _deleteButton.IsEnabled = state.CanDelete;
         }
 
         if (_undoButton is not null)
         {
-            _undoButton.IsEnabled = _session.CanUndo;
+            _undoButton.IsEnabled = state.CanUndo;
         }
 
         if (_redoButton is not null)
         {
-            _redoButton.IsEnabled = _session.CanRedo;
+            _redoButton.IsEnabled = state.CanRedo;
+        }
+
+        if (_colorButton is not null)
+        {
+            _colorButton.Visibility = state.ShowColor
+                ? Visibility.Visible
+                : Visibility.Collapsed;
+            _lineWidthButton.Visibility = state.ShowLineWidth
+                ? Visibility.Visible
+                : Visibility.Collapsed;
+            _fontSizeButton.Visibility = state.ShowFontSize
+                ? Visibility.Visible
+                : Visibility.Collapsed;
+            var showProperties = state.ShowColor
+                || state.ShowLineWidth
+                || state.ShowFontSize
+                || state.ShowMosaicSize;
+            _propertyGroup.Visibility = showProperties
+                ? Visibility.Visible
+                : Visibility.Collapsed;
+            _afterPropertiesSeparator.Visibility = showProperties
+                ? Visibility.Visible
+                : Visibility.Collapsed;
         }
     }
 
@@ -739,8 +1144,9 @@ public sealed class OverlayWindow : Window
 
         for (var index = 0; index < _selectionHandles.Count; index++)
         {
-            Canvas.SetLeft(_selectionHandles[index], positions[index].X - 4);
-            Canvas.SetTop(_selectionHandles[index], positions[index].Y - 4);
+            var handle = _selectionHandles[index];
+            Canvas.SetLeft(handle, positions[index].X - (handle.Width / 2));
+            Canvas.SetTop(handle, positions[index].Y - (handle.Height / 2));
         }
     }
 
@@ -781,7 +1187,10 @@ public sealed class OverlayWindow : Window
         }
 
         var rect = ToLocalDip(selection);
-        return SelectionHitTester.HitTest(rect, point, HandleDip);
+        return SelectionHitTester.HitTest(
+            rect,
+            point,
+            Resource<double>("Selection.HandleHitTolerance"));
     }
 
     private static Cursor CursorForHandle(SelectionHandle handle)
@@ -853,10 +1262,9 @@ public sealed class OverlayWindow : Window
             return false;
         }
 
-        return ReferenceEquals(source, _toolbar)
-            || _toolbar.IsAncestorOf(source)
+        return OverlayInputRouting.IsWithin(_toolbarContainer, source)
             || _textEditor is not null
-                && (ReferenceEquals(source, _textEditor) || _textEditor.IsAncestorOf(source));
+                && OverlayInputRouting.IsWithin(_textEditor, source);
     }
 
     private Point ToPhysical(Point dip)
@@ -878,6 +1286,11 @@ public sealed class OverlayWindow : Window
             _monitor.Dpi.PhysicalToDipY(rect.Y - _monitor.Bounds.Y),
             _monitor.Dpi.PhysicalToDipX(rect.Width),
             _monitor.Dpi.PhysicalToDipY(rect.Height));
+    }
+
+    private T Resource<T>(string key)
+    {
+        return (T)FindResource(key);
     }
 
     private void BeginTextEdit(Point point)

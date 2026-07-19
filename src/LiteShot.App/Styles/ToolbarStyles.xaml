@@ -1,0 +1,115 @@
+<ResourceDictionary
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+
+    <Style x:Key="ToolbarIconButtonStyle" TargetType="{x:Type Button}">
+        <Setter Property="Width" Value="{DynamicResource Toolbar.ButtonSize}" />
+        <Setter Property="Height" Value="{DynamicResource Toolbar.ButtonSize}" />
+        <Setter Property="MinWidth" Value="{DynamicResource Toolbar.ButtonSize}" />
+        <Setter Property="MinHeight" Value="{DynamicResource Toolbar.ButtonSize}" />
+        <Setter Property="Margin" Value="{DynamicResource Toolbar.ButtonMargin}" />
+        <Setter Property="Padding" Value="0" />
+        <Setter Property="Background" Value="Transparent" />
+        <Setter Property="BorderBrush" Value="Transparent" />
+        <Setter Property="BorderThickness" Value="1" />
+        <Setter Property="Foreground" Value="{DynamicResource Toolbar.Icon}" />
+        <Setter Property="FocusVisualStyle" Value="{x:Null}" />
+        <Setter Property="ToolTipService.InitialShowDelay" Value="450" />
+        <Setter Property="ToolTipService.ShowDuration" Value="5000" />
+        <Setter Property="Template">
+            <Setter.Value>
+                <ControlTemplate TargetType="{x:Type Button}">
+                    <Border
+                        x:Name="Chrome"
+                        Background="{TemplateBinding Background}"
+                        BorderBrush="{TemplateBinding BorderBrush}"
+                        BorderThickness="{TemplateBinding BorderThickness}"
+                        CornerRadius="{DynamicResource Toolbar.ButtonCornerRadius}"
+                        SnapsToDevicePixels="True">
+                        <Grid>
+                            <ContentPresenter
+                                HorizontalAlignment="Center"
+                                VerticalAlignment="Center"
+                                RecognizesAccessKey="False" />
+                            <Border
+                                x:Name="ActiveIndicator"
+                                Height="2"
+                                Margin="6,0,6,2"
+                                VerticalAlignment="Bottom"
+                                Background="{DynamicResource Accent.Selection}"
+                                CornerRadius="1"
+                                Visibility="Collapsed" />
+                            <Border
+                                x:Name="FocusRing"
+                                Margin="2"
+                                BorderBrush="{DynamicResource Toolbar.Focus}"
+                                BorderThickness="1"
+                                CornerRadius="3"
+                                IsHitTestVisible="False"
+                                Visibility="Collapsed" />
+                        </Grid>
+                    </Border>
+                    <ControlTemplate.Triggers>
+                        <Trigger Property="IsMouseOver" Value="True">
+                            <Setter TargetName="Chrome" Property="Background" Value="{DynamicResource Toolbar.Hover}" />
+                        </Trigger>
+                        <Trigger Property="Tag" Value="Active">
+                            <Setter TargetName="Chrome" Property="Background" Value="{DynamicResource Toolbar.Active}" />
+                            <Setter Property="Foreground" Value="{DynamicResource Toolbar.ActiveIcon}" />
+                            <Setter TargetName="ActiveIndicator" Property="Visibility" Value="Visible" />
+                        </Trigger>
+                        <Trigger Property="IsPressed" Value="True">
+                            <Setter TargetName="Chrome" Property="Background" Value="{DynamicResource Toolbar.Pressed}" />
+                        </Trigger>
+                        <Trigger Property="IsKeyboardFocused" Value="True">
+                            <Setter TargetName="FocusRing" Property="Visibility" Value="Visible" />
+                        </Trigger>
+                        <Trigger Property="IsEnabled" Value="False">
+                            <Setter TargetName="Chrome" Property="Background" Value="Transparent" />
+                            <Setter Property="Foreground" Value="{DynamicResource Toolbar.IconMuted}" />
+                            <Setter TargetName="ActiveIndicator" Property="Visibility" Value="Collapsed" />
+                        </Trigger>
+                    </ControlTemplate.Triggers>
+                </ControlTemplate>
+            </Setter.Value>
+        </Setter>
+    </Style>
+
+    <Style
+        x:Key="ToolbarPrimaryButtonStyle"
+        TargetType="{x:Type Button}"
+        BasedOn="{StaticResource ToolbarIconButtonStyle}">
+        <Setter Property="Background" Value="{DynamicResource Accent.Primary}" />
+        <Setter Property="Foreground" Value="White" />
+        <Style.Triggers>
+            <Trigger Property="IsMouseOver" Value="True">
+                <Setter Property="Background" Value="{DynamicResource Accent.Hover}" />
+            </Trigger>
+            <Trigger Property="IsPressed" Value="True">
+                <Setter Property="Background" Value="{DynamicResource Accent.Pressed}" />
+            </Trigger>
+            <Trigger Property="IsEnabled" Value="False">
+                <Setter Property="Background" Value="{DynamicResource Toolbar.Active}" />
+                <Setter Property="Foreground" Value="{DynamicResource Toolbar.IconMuted}" />
+            </Trigger>
+        </Style.Triggers>
+    </Style>
+
+    <Style
+        x:Key="ToolbarPopoverOptionStyle"
+        TargetType="{x:Type Button}"
+        BasedOn="{StaticResource ToolbarIconButtonStyle}">
+        <Setter Property="FontFamily" Value="Segoe UI Variable, Microsoft YaHei UI, Segoe UI" />
+        <Setter Property="FontSize" Value="12" />
+        <Setter Property="FontWeight" Value="SemiBold" />
+    </Style>
+
+    <Style x:Key="ToolbarSeparatorStyle" TargetType="{x:Type Border}">
+        <Setter Property="Width" Value="1" />
+        <Setter Property="Height" Value="{DynamicResource Toolbar.SeparatorHeight}" />
+        <Setter Property="Margin" Value="{DynamicResource Toolbar.SeparatorMargin}" />
+        <Setter Property="VerticalAlignment" Value="Center" />
+        <Setter Property="Background" Value="{DynamicResource Toolbar.Border}" />
+        <Setter Property="SnapsToDevicePixels" Value="True" />
+    </Style>
+</ResourceDictionary>

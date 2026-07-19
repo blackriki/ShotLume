@@ -1,5 +1,6 @@
 using System.IO;
 using System.Windows;
+using System.Windows.Controls;
 using System.Windows.Input;
 using System.Windows.Media;
 using System.Windows.Media.Imaging;
@@ -444,6 +445,243 @@ public sealed class ScreenshotSessionTests
         bitmap.Freeze();
         var monitor = new MonitorInfo(IntPtr.Zero, bounds, bounds, 1, 1);
         return new ScreenshotSession(new CapturedScreen(bitmap, bounds), [monitor]);
+    }
+}
+
+[TestClass]
+public sealed class CaptureUiTests
+{
+    [TestMethod]
+    public void ToolbarStateTracksActiveToolAndAvailableProperties()
+    {
+        using var capture = CreateCapture();
+        var session = CreateReadySession(capture);
+
+        var initial = CaptureToolbarState.FromSession(session);
+        Assert.AreEqual(AnnotationTool.Select, initial.ActiveTool);
+        Assert.IsFalse(initial.ShowColor);
+        Assert.IsFalse(initial.ShowLineWidth);
+        Assert.IsFalse(initial.ShowFontSize);
+
+        session.Tool = AnnotationTool.Pen;
+        var pen = CaptureToolbarState.FromSession(session);
+        Assert.AreEqual(AnnotationTool.Pen, pen.ActiveTool);
+        Assert.IsTrue(pen.ShowColor);
+        Assert.IsTrue(pen.ShowLineWidth);
+        Assert.IsFalse(pen.ShowFontSize);
+
+        session.Tool = AnnotationTool.Text;
+        var text = CaptureToolbarState.FromSession(session);
+        Assert.IsTrue(text.ShowColor);
+        Assert.IsFalse(text.ShowLineWidth);
+        Assert.IsTrue(text.ShowFontSize);
+
+        session.Tool = AnnotationTool.Mosaic;
+        var mosaic = CaptureToolbarState.FromSession(session);
+        Assert.IsFalse(mosaic.ShowColor);
+        Assert.IsFalse(mosaic.ShowLineWidth);
+        Assert.IsFalse(mosaic.ShowFontSize);
+        Assert.IsFalse(mosaic.ShowMosaicSize);
+    }
+
+    [TestMethod]
+    public void DeleteUndoAndRedoAvailabilityReflectsSessionState()
+    {
+        using var capture = CreateCapture();
+        var session = CreateReadySession(capture);
+
+        var empty = CaptureToolbarState.FromSession(session);
+        Assert.IsFalse(empty.CanDelete);
+        Assert.IsFalse(empty.CanUndo);
+        Assert.IsFalse(empty.CanRedo);
+
+        var annotation = new RectangleAnnotation(
+            new PhysicalRect(2, 3, 20, 16),
+            session.Style);
+        session.AddAnnotation(annotation);
+        var added = CaptureToolbarState.FromSession(session);
+        Assert.IsFalse(added.CanDelete);
+        Assert.IsTrue(added.CanUndo);
+        Assert.IsFalse(added.CanRedo);
+
+        session.SelectAnnotation(annotation.Id);
+        Assert.IsTrue(CaptureToolbarState.FromSession(session).CanDelete);
+        session.Undo();
+        var undone = CaptureToolbarState.FromSession(session);
+        Assert.IsFalse(undone.CanDelete);
+        Assert.IsFalse(undone.CanUndo);
+        Assert.IsTrue(undone.CanRedo);
+    }
+
+    [TestMethod]
+    public void EditToolbarCommandsDoNotChangeTheActiveTool()
+    {
+        using var capture = CreateCapture();
+        var session = CreateReadySession(capture);
+        session.Tool = AnnotationTool.Pen;
+        var annotation = new RectangleAnnotation(
+            new PhysicalRect(2, 3, 20, 16),
+            session.Style);
+        session.AddAnnotation(annotation);
+        session.SelectAnnotation(annotation.Id);
+
+        CaptureToolbarCommandRouter.Execute(
+            CaptureToolbarCommand.Delete,
+            session,
+            static () => { });
+        Assert.AreEqual(AnnotationTool.Pen, session.Tool);
+
+        CaptureToolbarCommandRouter.Execute(
+            CaptureToolbarCommand.Undo,
+            session,
+            static () => { });
+        Assert.AreEqual(AnnotationTool.Pen, session.Tool);
+
+        CaptureToolbarCommandRouter.Execute(
+            CaptureToolbarCommand.Redo,
+            session,
+            static () => { });
+        Assert.AreEqual(AnnotationTool.Pen, session.Tool);
+    }
+
+    [TestMethod]
+    public void OutputToolbarCommandsInvokeExistingActions()
+    {
+        using var completeCapture = CreateCapture();
+        var completeSession = CreateReadySession(completeCapture);
+        var completed = false;
+        var saved = false;
+        completeSession.Completed += (_, _) => completed = true;
+
+        CaptureToolbarCommandRouter.Execute(
+            CaptureToolbarCommand.Save,
+            completeSession,
+            () => saved = true);
+        Assert.IsTrue(saved);
+        Assert.AreEqual(AnnotationTool.Select, completeSession.Tool);
+
+        CaptureToolbarCommandRouter.Execute(
+            CaptureToolbarCommand.Complete,
+            completeSession,
+            static () => { });
+        Assert.IsTrue(completed);
+
+        using var cancelCapture = CreateCapture();
+        var cancelSession = CreateReadySession(cancelCapture);
+        var cancelled = false;
+        cancelSession.Cancelled += (_, _) => cancelled = true;
+        CaptureToolbarCommandRouter.Execute(
+            CaptureToolbarCommand.Cancel,
+            cancelSession,
+            static () => { });
+        Assert.IsTrue(cancelled);
+    }
+
+    [TestMethod]
+    public void ToolbarPositionStaysWithinTheViewport()
+    {
+        var viewport = new Size(400, 300);
+        var toolbar = new Size(280, 44);
+        var selections = new[]
+        {
+            new Rect(350, 20, 40, 80),
+            new Rect(120, 250, 120, 40),
+            new Rect(10, 0, 300, 300)
+        };
+
+        foreach (var selection in selections)
+        {
+            var point = OverlayLayout.PositionToolbar(selection, toolbar, viewport, 8);
+            Assert.IsTrue(point.X >= 0);
+            Assert.IsTrue(point.Y >= 0);
+            Assert.IsTrue(point.X + toolbar.Width <= viewport.Width);
+            Assert.IsTrue(point.Y + toolbar.Height <= viewport.Height);
+        }
+    }
+
+    [TestMethod]
+    public void SizeBadgePositionStaysWithinTheViewport()
+    {
+        var viewport = new Size(300, 200);
+        var badge = new Size(104, 24);
+        var selections = new[]
+        {
+            new Rect(-40, 2, 200, 100),
+            new Rect(270, 170, 80, 20)
+        };
+
+        foreach (var selection in selections)
+        {
+            var point = OverlayLayout.PositionSizeBadge(selection, badge, viewport, 6);
+            Assert.IsTrue(point.X >= 0);
+            Assert.IsTrue(point.Y >= 0);
+            Assert.IsTrue(point.X + badge.Width <= viewport.Width);
+            Assert.IsTrue(point.Y + badge.Height <= viewport.Height);
+        }
+    }
+
+    [TestMethod]
+    public void ToolbarUsesTheMonitorWithTheLargestSelectionArea()
+    {
+        var left = new MonitorInfo(
+            new IntPtr(1),
+            new PhysicalRect(-1920, 0, 1920, 1080),
+            new PhysicalRect(-1920, 0, 1920, 1040),
+            1,
+            1);
+        var right = new MonitorInfo(
+            new IntPtr(2),
+            new PhysicalRect(0, 0, 1920, 1080),
+            new PhysicalRect(0, 0, 1920, 1040),
+            1.5,
+            1.5);
+        var selection = new PhysicalRect(-200, 100, 800, 500);
+
+        Assert.IsFalse(OverlayLayout.IsToolbarHost(selection, left, [left, right]));
+        Assert.IsTrue(OverlayLayout.IsToolbarHost(selection, right, [left, right]));
+    }
+
+    [TestMethod]
+    public void ToolbarInputIsRecognizedAsUiRatherThanCanvasInput()
+    {
+        StaTest.Run(() =>
+        {
+            var toolbar = new Grid();
+            var button = new Button();
+            var outside = new Border();
+            toolbar.Children.Add(button);
+
+            Assert.IsTrue(OverlayInputRouting.IsWithin(toolbar, toolbar));
+            Assert.IsTrue(OverlayInputRouting.IsWithin(toolbar, button));
+            Assert.IsFalse(OverlayInputRouting.IsWithin(toolbar, outside));
+        });
+    }
+
+    private static CapturedScreen CreateCapture()
+    {
+        var bounds = new PhysicalRect(-200, -100, 600, 400);
+        var stride = bounds.Width * 4;
+        var bitmap = BitmapSource.Create(
+            bounds.Width,
+            bounds.Height,
+            96,
+            96,
+            PixelFormats.Bgra32,
+            null,
+            new byte[stride * bounds.Height],
+            stride);
+        bitmap.Freeze();
+        return new CapturedScreen(bitmap, bounds);
+    }
+
+    private static ScreenshotSession CreateReadySession(CapturedScreen capture)
+    {
+        var monitor = new MonitorInfo(IntPtr.Zero, capture.Bounds, capture.Bounds, 1, 1);
+        var session = new ScreenshotSession(capture, [monitor]);
+        Assert.IsTrue(session.TryBeginSelection());
+        Assert.IsTrue(session.UpdateSelection(new PhysicalRect(0, 0, 100, 80)));
+        session.FinishRegionInteraction();
+        return session;
     }
 }
 

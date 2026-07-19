@@ -27,6 +27,12 @@ public static class Program
         {
             ShutdownMode = ShutdownMode.OnExplicitShutdown
         };
+        application.Resources.MergedDictionaries.Add(new ResourceDictionary
+        {
+            Source = new Uri(
+                "/LiteShot.App;component/Styles/LiteShotTheme.xaml",
+                UriKind.Relative)
+        });
 
         var logger = new FileLogger(LiteShotPaths.LogDirectory);
         logger.Info($"LiteShot starting. Commit={BuildInfo.CommitHash}");

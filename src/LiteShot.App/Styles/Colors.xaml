@@ -1,0 +1,33 @@
+<ResourceDictionary
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+
+    <SolidColorBrush x:Key="Accent.Primary" Color="#1677FF" />
+    <SolidColorBrush x:Key="Accent.Hover" Color="#0F6CBD" />
+    <SolidColorBrush x:Key="Accent.Pressed" Color="#0E5A9C" />
+    <SolidColorBrush x:Key="Accent.Selection" Color="#2F9EF4" />
+
+    <SolidColorBrush x:Key="Toolbar.Surface" Color="#202328" />
+    <SolidColorBrush x:Key="Toolbar.Hover" Color="#343941" />
+    <SolidColorBrush x:Key="Toolbar.Pressed" Color="#46505B" />
+    <SolidColorBrush x:Key="Toolbar.Active" Color="#103F68" />
+    <SolidColorBrush x:Key="Toolbar.Border" Color="#4A5059" />
+    <SolidColorBrush x:Key="Toolbar.Icon" Color="#F5F7FA" />
+    <SolidColorBrush x:Key="Toolbar.IconMuted" Color="#858C96" />
+    <SolidColorBrush x:Key="Toolbar.ActiveIcon" Color="#7FC5FF" />
+    <SolidColorBrush x:Key="Toolbar.Focus" Color="#B7DAFF" />
+    <SolidColorBrush x:Key="Toolbar.SizeBadge" Color="#E6202328" />
+    <SolidColorBrush x:Key="Toolbar.PopupSurface" Color="#F522252A" />
+
+    <SolidColorBrush x:Key="Overlay.Dim" Color="#75000000" />
+    <SolidColorBrush x:Key="Overlay.InitialDim" Color="#33000000" />
+
+    <SolidColorBrush x:Key="Annotation.Red" Color="#E53935" />
+    <SolidColorBrush x:Key="Annotation.Orange" Color="#F28C28" />
+    <SolidColorBrush x:Key="Annotation.Yellow" Color="#F4C430" />
+    <SolidColorBrush x:Key="Annotation.Green" Color="#18A058" />
+    <SolidColorBrush x:Key="Annotation.Blue" Color="#1677FF" />
+    <SolidColorBrush x:Key="Annotation.Purple" Color="#8B5CF6" />
+    <SolidColorBrush x:Key="Annotation.Black" Color="#202124" />
+    <SolidColorBrush x:Key="Annotation.White" Color="#FFFFFF" />
+</ResourceDictionary>

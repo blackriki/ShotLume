@@ -190,3 +190,20 @@ Run this section after every change to the capture overlay.
 14. Click pen, delete, undo, and redo; confirm none of these actions creates a new capture region.
 15. Move a region containing annotations and confirm annotation coordinates remain fixed relative to the region.
 16. Click every toolbar control and confirm no selection or annotation is created underneath it.
+
+## Capture UI P0 Visual Regression
+
+Run this section at 100%, 125%, 150%, and 200% display scaling.
+
+1. Confirm every capture toolbar command uses a vector icon rather than a single Chinese character.
+2. Hover every icon and confirm its Chinese tooltip is readable and not clipped.
+3. Switch among select, rectangle, arrow, pen, text, and mosaic; confirm the active tool has a blue surface and a 2 DIP bottom indicator.
+4. Confirm disabled delete, undo, and redo commands remain visible, do not react to hover, and become clearly enabled when their actions are available.
+5. Confirm the toolbar stays on one 44 DIP-high row with stable button sizes and group separators.
+6. Confirm color swatches stay on one row and only one property popover can be open.
+7. Confirm Save opens the PNG save dialog, Cancel exits capture, and Complete copies the result without changing the active drawing tool first.
+8. Confirm the size badge shows physical pixels in the form `1125 × 750 px` and remains inside the current display.
+9. Resize from all four edges and all four corners; confirm the visible handles and their larger invisible hit areas remain usable.
+10. Create selections near every display edge; confirm the toolbar chooses below, above, or inside placement without leaving the visible display.
+11. On mixed-DPI multi-monitor systems, confirm the toolbar is placed on the display containing the largest part of the selection.
+12. Confirm icons, tooltips, the size badge, and toolbar separators remain sharp and uncut at each tested scale.
