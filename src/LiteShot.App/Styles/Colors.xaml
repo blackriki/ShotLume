@@ -5,7 +5,21 @@
     <SolidColorBrush x:Key="Accent.Primary" Color="#1677FF" />
     <SolidColorBrush x:Key="Accent.Hover" Color="#0F6CBD" />
     <SolidColorBrush x:Key="Accent.Pressed" Color="#0E5A9C" />
+    <SolidColorBrush x:Key="Accent.Soft" Color="#E8F3FF" />
     <SolidColorBrush x:Key="Accent.Selection" Color="#2F9EF4" />
+    <SolidColorBrush x:Key="Accent.SelectionDark" Color="#0877C9" />
+    <SolidColorBrush x:Key="Danger" Color="#D13438" />
+    <SolidColorBrush x:Key="Warning" Color="#B86E00" />
+
+    <SolidColorBrush x:Key="Text.Primary" Color="#1F2328" />
+    <SolidColorBrush x:Key="Text.Secondary" Color="#60666F" />
+    <SolidColorBrush x:Key="Text.Disabled" Color="#A0A7B0" />
+    <SolidColorBrush x:Key="Surface.Window" Color="#FFFFFF" />
+    <SolidColorBrush x:Key="Surface.Page" Color="#F7F8FA" />
+    <SolidColorBrush x:Key="Surface.Subtle" Color="#F6F8FA" />
+    <SolidColorBrush x:Key="Surface.Hover" Color="#EEF1F4" />
+    <SolidColorBrush x:Key="Border.Default" Color="#D8DDE3" />
+    <SolidColorBrush x:Key="Border.Strong" Color="#B7BEC8" />
 
     <SolidColorBrush x:Key="Toolbar.Surface" Color="#202328" />
     <SolidColorBrush x:Key="Toolbar.Hover" Color="#343941" />

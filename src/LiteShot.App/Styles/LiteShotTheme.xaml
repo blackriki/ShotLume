@@ -5,6 +5,8 @@
         <ResourceDictionary Source="/LiteShot.App;component/Styles/Colors.xaml" />
         <ResourceDictionary Source="/LiteShot.App;component/Styles/Dimensions.xaml" />
         <ResourceDictionary Source="/LiteShot.App;component/Icons/ToolbarIcons.xaml" />
+        <ResourceDictionary Source="/LiteShot.App;component/Icons/SettingsIcons.xaml" />
         <ResourceDictionary Source="/LiteShot.App;component/Styles/ToolbarStyles.xaml" />
+        <ResourceDictionary Source="/LiteShot.App;component/Styles/SettingsStyles.xaml" />
     </ResourceDictionary.MergedDictionaries>
 </ResourceDictionary>

@@ -107,6 +107,279 @@ public sealed class SettingsTests
 
         Assert.AreEqual("Ctrl+Alt+A", hotKey.ToString());
     }
+
+    [TestMethod]
+    public void MissingFontSizeUsesTheBackwardCompatibleDefault()
+    {
+        using var directory = TestDirectory.Create();
+        var settingsPath = Path.Combine(directory.Path, "settings.json");
+        File.WriteAllText(settingsPath, """{"StartWithWindows":true}""");
+        var store = new AppSettingsStore(settingsPath, new FileLogger(directory.Path));
+
+        var settings = store.Load();
+
+        Assert.AreEqual(24, settings.LastFontSize);
+        Assert.IsTrue(settings.StartWithWindows);
+    }
+}
+
+[TestClass]
+public sealed class SettingsEditorTests
+{
+    [TestMethod]
+    public void EditorLoadsCurrentSettingsWithoutMutatingTheSource()
+    {
+        var source = AppSettings.Default;
+        source.HotKey = new HotKeySettings { Alt = true, Control = false, Key = Key.B };
+        source.StartWithWindows = true;
+        source.LastLineWidth = 5;
+        source.LastFontSize = 32;
+        var editor = new SettingsEditorState(source);
+
+        Assert.AreEqual("Alt+B", editor.HotKey.DisplayText);
+        Assert.IsTrue(editor.StartWithWindows);
+        Assert.IsTrue(editor.IsLineWidthSelected(5));
+        Assert.IsTrue(editor.IsFontSizeSelected(32));
+
+        editor.HotKey.SetControl(true);
+        editor.StartWithWindows = false;
+        editor.SelectLineWidth(1);
+
+        Assert.IsFalse(source.HotKey.Control);
+        Assert.IsTrue(source.StartWithWindows);
+        Assert.AreEqual(5, source.LastLineWidth);
+    }
+
+    [TestMethod]
+    public void MissingMainKeyDisablesSave()
+    {
+        var settings = AppSettings.Default;
+        settings.HotKey.Key = Key.None;
+
+        var editor = new SettingsEditorState(settings);
+
+        Assert.IsFalse(editor.CanSave);
+    }
+
+    [TestMethod]
+    public void InvalidMainKeysAreRejected()
+    {
+        var editor = new HotKeyEditorState(HotKeySettings.Default);
+
+        Assert.IsFalse(editor.TrySetMainKey(Key.LeftCtrl));
+        Assert.IsFalse(editor.TrySetMainKey(Key.RightAlt));
+        Assert.IsFalse(editor.TrySetMainKey(Key.System));
+        Assert.IsTrue(editor.TrySetMainKey(Key.F8));
+        Assert.AreEqual(Key.F8, editor.Key);
+    }
+
+    [TestMethod]
+    public void EditingTheHotKeyClearsAnInlineConflict()
+    {
+        var editor = new SettingsEditorState(AppSettings.Default);
+        editor.SetSaveFailure(SettingsSaveFailure.HotKeyConflict);
+        Assert.IsNotNull(editor.HotKeyError);
+
+        editor.HotKey.SetShift(true);
+
+        Assert.IsNull(editor.HotKeyError);
+    }
+
+    [TestMethod]
+    public void AnnotationChoicesExposeExactlyOneSelectedValue()
+    {
+        var editor = new SettingsEditorState(AppSettings.Default);
+        editor.SelectColor(Colors.Blue);
+        editor.SelectLineWidth(8);
+        editor.SelectFontSize(16);
+
+        Assert.IsTrue(editor.IsColorSelected(Colors.Blue));
+        Assert.IsFalse(editor.IsColorSelected(Colors.Red));
+        Assert.AreEqual(1, SettingsEditorState.SupportedLineWidths.Count(editor.IsLineWidthSelected));
+        Assert.AreEqual(1, SettingsEditorState.SupportedFontSizes.Count(editor.IsFontSizeSelected));
+        Assert.IsTrue(editor.IsLineWidthSelected(8));
+        Assert.IsTrue(editor.IsFontSizeSelected(16));
+    }
+
+    [TestMethod]
+    public void PngIsStaticOutputInformation()
+    {
+        var editor = new SettingsEditorState(AppSettings.Default);
+
+        Assert.AreEqual("PNG", editor.DefaultSaveFormatText);
+        Assert.IsFalse(editor.HasInteractiveSaveFormatSelection);
+        Assert.AreEqual("png", editor.CreateSettings().DefaultSaveFormat);
+    }
+}
+
+[TestClass]
+public sealed class SettingsSaveCoordinatorTests
+{
+    [TestMethod]
+    public void ValidSettingsCommitOnlyAfterStartupAndPersistenceSucceed()
+    {
+        var current = AppSettings.Default;
+        var draft = current.Clone();
+        draft.HotKey.Key = Key.B;
+        draft.StartWithWindows = true;
+        var actions = new List<string>();
+        var update = new RecordingHotKeyUpdate(
+            commitResult: true,
+            onCommit: () => actions.Add("commit"));
+        AppSettings? persisted = null;
+        var coordinator = new SettingsSaveCoordinator(
+            () => current.Clone(),
+            _ =>
+            {
+                actions.Add("register");
+                return update;
+            },
+            _ =>
+            {
+                actions.Add("startup");
+                return true;
+            },
+            settings =>
+            {
+                actions.Add("save");
+                persisted = settings.Clone();
+                return true;
+            });
+
+        var result = coordinator.Save(draft);
+
+        Assert.IsTrue(result.Success);
+        CollectionAssert.AreEqual(
+            new[] { "register", "startup", "save", "commit" },
+            actions);
+        Assert.AreEqual(Key.B, persisted?.HotKey.Key);
+        Assert.IsFalse(update.OldRegistrationActive);
+    }
+
+    [TestMethod]
+    public void HotKeyConflictKeepsOriginalRegistrationAndDoesNotPersist()
+    {
+        var current = AppSettings.Default;
+        var draft = current.Clone();
+        draft.HotKey.Key = Key.B;
+        var startupCalled = false;
+        var saveCalled = false;
+        var coordinator = new SettingsSaveCoordinator(
+            () => current.Clone(),
+            _ => null,
+            _ =>
+            {
+                startupCalled = true;
+                return true;
+            },
+            _ =>
+            {
+                saveCalled = true;
+                return true;
+            });
+
+        var result = coordinator.Save(draft);
+
+        Assert.AreEqual(SettingsSaveFailure.HotKeyConflict, result.Failure);
+        Assert.IsFalse(startupCalled);
+        Assert.IsFalse(saveCalled);
+        Assert.AreEqual(Key.A, current.HotKey.Key);
+    }
+
+    [TestMethod]
+    public void StartupFailureRollsBackCandidateAndSkipsPersistence()
+    {
+        var current = AppSettings.Default;
+        var draft = current.Clone();
+        draft.HotKey.Key = Key.B;
+        draft.StartWithWindows = true;
+        var update = new RecordingHotKeyUpdate();
+        var saveCalled = false;
+        var startupValues = new List<bool>();
+        var coordinator = new SettingsSaveCoordinator(
+            () => current.Clone(),
+            _ => update,
+            enabled =>
+            {
+                startupValues.Add(enabled);
+                return false;
+            },
+            _ =>
+            {
+                saveCalled = true;
+                return true;
+            });
+
+        var result = coordinator.Save(draft);
+
+        Assert.AreEqual(SettingsSaveFailure.StartupUpdate, result.Failure);
+        Assert.IsTrue(update.OldRegistrationActive);
+        Assert.IsFalse(update.CandidateRegistrationActive);
+        Assert.IsFalse(saveCalled);
+        CollectionAssert.AreEqual(new[] { true, false }, startupValues);
+    }
+
+    [TestMethod]
+    public void PersistenceFailureRestoresStartupAndCandidateRegistration()
+    {
+        var current = AppSettings.Default;
+        var draft = current.Clone();
+        draft.HotKey.Key = Key.B;
+        draft.StartWithWindows = true;
+        var update = new RecordingHotKeyUpdate();
+        var startupValues = new List<bool>();
+        var coordinator = new SettingsSaveCoordinator(
+            () => current.Clone(),
+            _ => update,
+            enabled =>
+            {
+                startupValues.Add(enabled);
+                return true;
+            },
+            _ => false);
+
+        var result = coordinator.Save(draft);
+
+        Assert.AreEqual(SettingsSaveFailure.Persistence, result.Failure);
+        CollectionAssert.AreEqual(new[] { true, false }, startupValues);
+        Assert.IsTrue(update.OldRegistrationActive);
+        Assert.IsFalse(update.CandidateRegistrationActive);
+    }
+
+    [TestMethod]
+    public void HotKeyCommitFailureRestoresPersistedAndStartupSettings()
+    {
+        var current = AppSettings.Default;
+        var draft = current.Clone();
+        draft.HotKey.Key = Key.B;
+        draft.StartWithWindows = true;
+        var update = new RecordingHotKeyUpdate(commitResult: false);
+        var startupValues = new List<bool>();
+        var savedValues = new List<AppSettings>();
+        var coordinator = new SettingsSaveCoordinator(
+            () => current.Clone(),
+            _ => update,
+            enabled =>
+            {
+                startupValues.Add(enabled);
+                return true;
+            },
+            settings =>
+            {
+                savedValues.Add(settings.Clone());
+                return true;
+            });
+
+        var result = coordinator.Save(draft);
+
+        Assert.AreEqual(SettingsSaveFailure.CommitHotKey, result.Failure);
+        Assert.AreEqual(2, savedValues.Count);
+        Assert.AreEqual(Key.B, savedValues[0].HotKey.Key);
+        Assert.AreEqual(Key.A, savedValues[1].HotKey.Key);
+        CollectionAssert.AreEqual(new[] { true, false }, startupValues);
+        Assert.IsTrue(update.OldRegistrationActive);
+        Assert.IsFalse(update.CandidateRegistrationActive);
+    }
 }
 
 [TestClass]
@@ -651,7 +924,7 @@ public sealed class CaptureUiTests
     }
 
     [TestMethod]
-    public void ColorToolbarIconUsesATallDropletSilhouette()
+    public void ThemeAndSettingsWindowLoadInARealWpfApplication()
     {
         StaTest.Run(() =>
         {
@@ -659,16 +932,57 @@ public sealed class CaptureUiTests
             var application = Application.Current ?? new Application();
             try
             {
-                var dictionary = new ResourceDictionary
+                application.Resources.MergedDictionaries.Add(new ResourceDictionary
                 {
                     Source = new Uri(
-                        "/LiteShot.App;component/Icons/ToolbarIcons.xaml",
+                        "/LiteShot.App;component/Styles/LiteShotTheme.xaml",
                         UriKind.Relative)
-                };
-                var geometry = (Geometry)dictionary["Icon.Color"];
+                });
+                var geometry = (Geometry)application.FindResource("Icon.Color");
 
                 Assert.IsTrue(geometry.Bounds.Height > geometry.Bounds.Width);
                 Assert.IsTrue(geometry.Bounds.Top < 4);
+
+                var settings = AppSettings.Default;
+                settings.HotKey.Shift = true;
+                settings.StartWithWindows = true;
+                var saveCalls = 0;
+                var cacheCalls = 0;
+                var coordinator = new SettingsSaveCoordinator(
+                    () => settings.Clone(),
+                    _ => new RecordingHotKeyUpdate(),
+                    _ => true,
+                    _ =>
+                    {
+                        saveCalls++;
+                        return true;
+                    });
+                var window = new SettingsWindow(
+                    settings,
+                    coordinator,
+                    () =>
+                    {
+                        cacheCalls++;
+                        return null;
+                    });
+
+                Assert.AreEqual(520, window.Width);
+                Assert.AreEqual(520, window.Height);
+                Assert.AreEqual(480, window.MinWidth);
+                Assert.AreEqual(440, window.MinHeight);
+                Assert.AreEqual(
+                    true,
+                    ((System.Windows.Controls.Primitives.ToggleButton)window.FindName("ShiftSegment")).IsChecked);
+                Assert.AreEqual(
+                    true,
+                    ((CheckBox)window.FindName("StartupToggle")).IsChecked);
+                Assert.IsTrue(((Button)window.FindName("SaveButton")).IsEnabled);
+
+                ((Button)window.FindName("OpenCacheButton")).RaiseEvent(
+                    new RoutedEventArgs(Button.ClickEvent));
+                Assert.AreEqual(1, cacheCalls);
+                window.Close();
+                Assert.AreEqual(0, saveCalls);
             }
             finally
             {
@@ -996,17 +1310,88 @@ public sealed class StartupTests
         service.Reconcile(false);
         Assert.IsNull(store.Read(StartupRegistrationService.ValueName));
     }
+
+    [TestMethod]
+    public void StartupWriteFailureIsReportedWithoutAFalseEnabledState()
+    {
+        using var directory = TestDirectory.Create();
+        var store = new InMemoryStartupStore { ThrowOnWrite = true };
+        var service = new StartupRegistrationService(
+            store,
+            "C:\\Tools\\LiteShot.exe",
+            new FileLogger(directory.Path));
+
+        Assert.IsFalse(service.TrySetEnabled(true));
+        Assert.IsNull(store.Read(StartupRegistrationService.ValueName));
+    }
 }
 
 internal sealed class InMemoryStartupStore : IStartupStore
 {
     private readonly Dictionary<string, string> _values = new(StringComparer.OrdinalIgnoreCase);
 
+    public bool ThrowOnWrite { get; set; }
+
     public string? Read(string valueName) => _values.GetValueOrDefault(valueName);
 
-    public void Write(string valueName, string command) => _values[valueName] = command;
+    public void Write(string valueName, string command)
+    {
+        if (ThrowOnWrite)
+        {
+            throw new UnauthorizedAccessException("Test startup write failure.");
+        }
+
+        _values[valueName] = command;
+    }
 
     public void Delete(string valueName) => _values.Remove(valueName);
+}
+
+internal sealed class RecordingHotKeyUpdate : IHotKeyUpdate
+{
+    private readonly bool _commitResult;
+    private readonly Action? _onCommit;
+    private bool _finished;
+
+    public RecordingHotKeyUpdate(bool commitResult = true, Action? onCommit = null)
+    {
+        _commitResult = commitResult;
+        _onCommit = onCommit;
+    }
+
+    public bool OldRegistrationActive { get; private set; } = true;
+
+    public bool CandidateRegistrationActive { get; private set; } = true;
+
+    public bool Commit()
+    {
+        _onCommit?.Invoke();
+        if (!_commitResult)
+        {
+            return false;
+        }
+
+        OldRegistrationActive = false;
+        _finished = true;
+        return true;
+    }
+
+    public bool Rollback()
+    {
+        if (_finished)
+        {
+            return true;
+        }
+
+        CandidateRegistrationActive = false;
+        _finished = true;
+        return true;
+    }
+
+    public void Dispose()
+    {
+        _ = Rollback();
+    }
 }
 
 internal static class StaTest

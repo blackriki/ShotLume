@@ -7,12 +7,15 @@ namespace LiteShot.App.Input;
 
 public sealed class GlobalHotKeyService : IDisposable
 {
-    private const int HotKeyId = 100;
+    private const int PrimaryHotKeyId = 100;
+    private const int SecondaryHotKeyId = 101;
     private const int WmHotKey = 0x0312;
     private static readonly IntPtr HwndMessage = new(-3);
     private readonly FileLogger _logger;
     private readonly HwndSource _source;
-    private bool _registered;
+    private int? _registeredId;
+    private HotKeySettings? _registeredSettings;
+    private int? _pendingId;
 
     public event EventHandler? HotKeyPressed;
 
@@ -30,38 +33,55 @@ public sealed class GlobalHotKeyService : IDisposable
 
     public bool Register(HotKeySettings settings)
     {
-        Unregister();
+        using var update = BeginUpdate(settings);
+        return update is not null && update.Commit();
+    }
 
+    internal IHotKeyUpdate? BeginUpdate(HotKeySettings settings)
+    {
+        if (!HotKeySettings.IsValidMainKey(settings.Key) || _pendingId is not null)
+        {
+            _logger.Error("Invalid or overlapping hotkey registration request.");
+            return null;
+        }
+
+        if (_registeredSettings?.ValueEquals(settings) == true)
+        {
+            return new NoOpHotKeyUpdate();
+        }
+
+        var candidateId = _registeredId == PrimaryHotKeyId
+            ? SecondaryHotKeyId
+            : PrimaryHotKeyId;
         var modifiers = ToNativeModifiers(settings);
         var virtualKey = KeyInterop.VirtualKeyFromKey(settings.Key);
-        if (virtualKey == 0)
-        {
-            _logger.Error("Invalid hotkey key.");
-            return false;
-        }
-
-        _registered = RegisterHotKey(_source.Handle, HotKeyId, modifiers, (uint)virtualKey);
-        if (!_registered)
+        if (!RegisterHotKey(_source.Handle, candidateId, modifiers, (uint)virtualKey))
         {
             _logger.Error($"RegisterHotKey failed for {settings}.");
+            return null;
         }
 
-        return _registered;
+        _pendingId = candidateId;
+        return new PendingHotKeyUpdate(this, candidateId, settings.Clone());
     }
 
     public void Unregister()
     {
-        if (!_registered)
+        if (_pendingId is { } pendingId)
+        {
+            _ = RollbackPending(pendingId);
+        }
+
+        if (_registeredId is not { } registeredId)
         {
             return;
         }
 
-        if (!UnregisterHotKey(_source.Handle, HotKeyId))
+        if (UnregisterNative(registeredId))
         {
-            _logger.Error("UnregisterHotKey failed.");
+            _registeredId = null;
+            _registeredSettings = null;
         }
-
-        _registered = false;
     }
 
     public void Dispose()
@@ -71,9 +91,55 @@ public sealed class GlobalHotKeyService : IDisposable
         _source.Dispose();
     }
 
+    private bool CommitPending(int candidateId, HotKeySettings settings)
+    {
+        if (_pendingId != candidateId)
+        {
+            return false;
+        }
+
+        if (_registeredId is { } oldId && !UnregisterNative(oldId))
+        {
+            return false;
+        }
+
+        _registeredId = candidateId;
+        _registeredSettings = settings.Clone();
+        _pendingId = null;
+        return true;
+    }
+
+    private bool RollbackPending(int candidateId)
+    {
+        if (_pendingId != candidateId)
+        {
+            return true;
+        }
+
+        if (!UnregisterNative(candidateId))
+        {
+            return false;
+        }
+
+        _pendingId = null;
+        return true;
+    }
+
+    private bool UnregisterNative(int id)
+    {
+        if (UnregisterHotKey(_source.Handle, id))
+        {
+            return true;
+        }
+
+        _logger.Error($"UnregisterHotKey failed for id {id}.");
+        return false;
+    }
+
     private IntPtr WndProc(IntPtr hwnd, int msg, IntPtr wParam, IntPtr lParam, ref bool handled)
     {
-        if (msg == WmHotKey && wParam.ToInt32() == HotKeyId)
+        if (msg == WmHotKey
+            && (wParam.ToInt32() == _registeredId || wParam.ToInt32() == _pendingId))
         {
             handled = true;
             HotKeyPressed?.Invoke(this, EventArgs.Empty);
@@ -113,4 +179,60 @@ public sealed class GlobalHotKeyService : IDisposable
 
     [DllImport("user32.dll", SetLastError = true)]
     private static extern bool UnregisterHotKey(IntPtr hWnd, int id);
+
+    private sealed class PendingHotKeyUpdate : IHotKeyUpdate
+    {
+        private readonly GlobalHotKeyService _owner;
+        private readonly int _candidateId;
+        private readonly HotKeySettings _settings;
+        private bool _finished;
+
+        public PendingHotKeyUpdate(
+            GlobalHotKeyService owner,
+            int candidateId,
+            HotKeySettings settings)
+        {
+            _owner = owner;
+            _candidateId = candidateId;
+            _settings = settings;
+        }
+
+        public bool Commit()
+        {
+            if (_finished)
+            {
+                return true;
+            }
+
+            _finished = _owner.CommitPending(_candidateId, _settings);
+            return _finished;
+        }
+
+        public bool Rollback()
+        {
+            if (_finished)
+            {
+                return true;
+            }
+
+            _finished = _owner.RollbackPending(_candidateId);
+            return _finished;
+        }
+
+        public void Dispose()
+        {
+            _ = Rollback();
+        }
+    }
+
+    private sealed class NoOpHotKeyUpdate : IHotKeyUpdate
+    {
+        public bool Commit() => true;
+
+        public bool Rollback() => true;
+
+        public void Dispose()
+        {
+        }
+    }
 }

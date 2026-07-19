@@ -33,6 +33,11 @@ public sealed class StartupRegistrationService
 
     public void SetEnabled(bool enabled)
     {
+        _ = TrySetEnabled(enabled);
+    }
+
+    public bool TrySetEnabled(bool enabled)
+    {
         try
         {
             if (enabled)
@@ -43,30 +48,40 @@ public sealed class StartupRegistrationService
             {
                 _store.Delete(ValueName);
             }
+
+            var current = _store.Read(ValueName);
+            return enabled
+                ? string.Equals(current, ExpectedCommand, StringComparison.OrdinalIgnoreCase)
+                : current is null;
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or System.Security.SecurityException)
         {
             _logger.Error("Startup registration update failed.", ex);
+            return false;
         }
     }
 
-    public void Reconcile(bool shouldBeEnabled)
+    public bool Reconcile(bool shouldBeEnabled)
     {
         try
         {
             var current = _store.Read(ValueName);
             if (shouldBeEnabled && !string.Equals(current, ExpectedCommand, StringComparison.OrdinalIgnoreCase))
             {
-                SetEnabled(true);
+                return TrySetEnabled(true);
             }
-            else if (!shouldBeEnabled && current is not null)
+
+            if (!shouldBeEnabled && current is not null)
             {
-                SetEnabled(false);
+                return TrySetEnabled(false);
             }
+
+            return true;
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or System.Security.SecurityException)
         {
             _logger.Error("Startup registration reconciliation failed.", ex);
+            return false;
         }
     }
 

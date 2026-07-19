@@ -132,7 +132,7 @@ For each combination:
 6. Add a mosaic block.
 7. Use `Ctrl+Z` and `Ctrl+Y`.
 8. Use `Delete`.
-9. Press `Esc` while editing text and confirm only text editing exits first.
+9. Press `Esc` while editing text and confirm the whole capture session exits immediately.
 10. Press `Enter` and confirm the final image contains all remaining annotations.
 
 ## Manual Save
@@ -209,3 +209,28 @@ Run this section at 100%, 125%, 150%, and 200% display scaling.
 12. Confirm icons, tooltips, the size badge, and toolbar separators remain sharp and uncut at each tested scale.
 13. Open the line-width popover at each available width and confirm the current width uses the same restrained active treatment as the selected drawing tool, without an additional checkmark.
 14. Confirm the color command uses a recognizable droplet icon and does not resemble a prohibition sign.
+
+## Settings UI P1 Acceptance
+
+Run this section at 100%, 125%, 150%, and 200% display scaling.
+
+1. Open settings and confirm the window is a clean, aligned single page without navigation or stacked cards.
+2. Confirm the initial window is about 520 x 520 DIP, can resize down to about 480 x 440 DIP, and keeps the bottom action bar visible while the middle content scrolls.
+3. Confirm Ctrl, Alt, Shift, and Win use segmented toggle buttons with a clear blue active state.
+4. Click the main-key segment, press a letter, number, or function key, and confirm the readable shortcut text updates.
+5. Try an invalid modifier-only key and confirm an inline Chinese warning appears and Save is unavailable.
+6. Configure a shortcut used by another application and confirm the conflict stays inline, the window remains open, and the original shortcut still works.
+7. Correct the shortcut and confirm the warning clears immediately.
+8. Toggle startup with the mouse and keyboard Space; confirm its state, focus ring, and Chinese accessible name are clear.
+9. Confirm the output format is static `PNG` information and does not look like a selectable format list.
+10. Confirm the cache path is truncated when needed, its tooltip shows the full path, and the Open button opens the existing cache directory.
+11. Confirm red, orange, yellow, green, blue, purple, black, and white swatches are visible; white retains a neutral border.
+12. Confirm the selected color has a high-contrast outline/check and every swatch has a Chinese tooltip.
+13. Confirm line-width choices display real stroke weights, with only the selected item using the restrained deep-blue active treatment and no checkmark.
+14. Confirm font sizes 16, 20, 24, and 32 are not clipped and the selected value is obvious.
+15. Change several values and click Cancel, press Esc, and use the title-bar Close button in separate runs; confirm none saves the draft.
+16. Save valid changes, reopen settings, and confirm every value reloads correctly.
+17. Click the tray Settings command repeatedly and confirm only one settings window exists and the existing window activates.
+18. Keep settings open and start capture; confirm the settings window is hidden before the frozen desktop is captured.
+19. Confirm settings remain aligned and readable at each tested DPI without clipped Chinese text or overlapping controls.
+20. After saving settings, confirm the tray, global shortcut, capture overlay, annotations, double-click completion, direct Esc/right-click cancellation, and clipboard output have not regressed.

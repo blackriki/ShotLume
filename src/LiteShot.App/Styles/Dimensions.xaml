@@ -23,4 +23,13 @@
     <system:Double x:Key="SizeBadge.Gap">6</system:Double>
     <Thickness x:Key="SizeBadge.Padding">7,3</Thickness>
     <CornerRadius x:Key="SizeBadge.CornerRadius">4</CornerRadius>
+
+    <system:Double x:Key="Settings.ControlHeight">32</system:Double>
+    <system:Double x:Key="Settings.LabelWidth">132</system:Double>
+    <GridLength x:Key="Settings.LabelColumnWidth">132</GridLength>
+    <system:Double x:Key="Settings.BodyFontSize">14</system:Double>
+    <system:Double x:Key="Settings.SectionFontSize">16</system:Double>
+    <system:Double x:Key="Settings.CaptionFontSize">12</system:Double>
+    <Thickness x:Key="Settings.PagePadding">24</Thickness>
+    <CornerRadius x:Key="Settings.ControlCornerRadius">5</CornerRadius>
 </ResourceDictionary>

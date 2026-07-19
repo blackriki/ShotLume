@@ -47,15 +47,38 @@ public sealed class AppSettingsStore
 
     public void Save(AppSettings settings)
     {
+        _ = TrySave(settings);
+    }
+
+    public bool TrySave(AppSettings settings)
+    {
+        var temporaryPath = _path + ".tmp";
         try
         {
             Directory.CreateDirectory(Path.GetDirectoryName(_path)!);
-            using var stream = File.Create(_path);
-            JsonSerializer.Serialize(stream, Normalize(settings), JsonOptions);
+            using (var stream = File.Create(temporaryPath))
+            {
+                JsonSerializer.Serialize(stream, Normalize(settings), JsonOptions);
+            }
+
+            File.Move(temporaryPath, _path, overwrite: true);
+            return true;
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
             _logger.Error("Settings save failed.", ex);
+            return false;
+        }
+        finally
+        {
+            try
+            {
+                File.Delete(temporaryPath);
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+            {
+                _logger.Error("Temporary settings cleanup failed.", ex);
+            }
         }
     }
 

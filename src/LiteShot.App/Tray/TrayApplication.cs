@@ -1,6 +1,7 @@
 using System.Diagnostics;
 using System.Drawing;
 using System.Windows;
+using System.Windows.Threading;
 using LiteShot.App.Capture;
 using LiteShot.App.Diagnostics;
 using LiteShot.App.Input;
@@ -23,6 +24,8 @@ public sealed class TrayApplication : IDisposable
     private readonly GlobalHotKeyService _hotKeyService;
     private readonly FileLogger _logger;
     private readonly WinForms.NotifyIcon _notifyIcon;
+    private readonly SettingsSaveCoordinator _settingsSaveCoordinator;
+    private SettingsWindow? _settingsWindow;
 
     public TrayApplication(
         string cacheDirectory,
@@ -44,12 +47,21 @@ public sealed class TrayApplication : IDisposable
         _startupService = startupService;
         _hotKeyService = hotKeyService;
         _logger = logger;
+        _settingsSaveCoordinator = new SettingsSaveCoordinator(
+            _settingsStore.Load,
+            _hotKeyService.BeginUpdate,
+            _startupService.TrySetEnabled,
+            _settingsStore.TrySave);
+        _captureCoordinator.CaptureStarting += OnCaptureStarting;
         _notifyIcon = CreateNotifyIcon();
         _notifyIcon.Visible = true;
     }
 
     public void Dispose()
     {
+        _captureCoordinator.CaptureStarting -= OnCaptureStarting;
+        _settingsWindow?.Close();
+        _settingsWindow = null;
         _notifyIcon.Visible = false;
         _notifyIcon.ContextMenuStrip?.Dispose();
         _notifyIcon.Dispose();
@@ -66,7 +78,7 @@ public sealed class TrayApplication : IDisposable
         menu.Items.Add("\u5F00\u59CB\u622A\u56FE", null, (_, _) => _captureCoordinator.StartCapture());
         menu.Items.Add("\u8BBE\u7F6E", null, (_, _) => OpenSettings());
         menu.Items.Add("\u590D\u5236\u6D4B\u8BD5\u56FE\u7247", null, (_, _) => CopyTestImage());
-        menu.Items.Add("\u6253\u5F00\u7F13\u5B58\u76EE\u5F55", null, (_, _) => OpenCacheDirectory());
+        menu.Items.Add("\u6253\u5F00\u7F13\u5B58\u76EE\u5F55", null, (_, _) => OpenCacheDirectoryFromTray());
         menu.Items.Add(new WinForms.ToolStripSeparator());
         menu.Items.Add("\u9000\u51FA", null, (_, _) => Application.Current.Shutdown());
 
@@ -93,37 +105,83 @@ public sealed class TrayApplication : IDisposable
         }
     }
 
-    private void OpenCacheDirectory()
+    private void OpenCacheDirectoryFromTray()
+    {
+        var error = TryOpenCacheDirectory();
+        if (error is not null)
+        {
+            _notifyIcon.ShowBalloonTip(
+                3000,
+                "LiteShot",
+                error,
+                WinForms.ToolTipIcon.Error);
+        }
+    }
+
+    private string? TryOpenCacheDirectory()
     {
         try
         {
             Directory.CreateDirectory(_cacheDirectory);
-            Process.Start(new ProcessStartInfo
+            using var process = Process.Start(new ProcessStartInfo
             {
                 FileName = _cacheDirectory,
                 UseShellExecute = true
             });
+            return null;
         }
         catch (Exception ex)
         {
             _logger.Error("Open cache directory failed.", ex);
-            _notifyIcon.ShowBalloonTip(3000, "LiteShot", "\u65E0\u6CD5\u6253\u5F00\u7F13\u5B58\u76EE\u5F55\uFF1A" + ex.Message, WinForms.ToolTipIcon.Error);
+            return "\u65E0\u6CD5\u6253\u5F00\u7F13\u5B58\u76EE\u5F55\uFF1A" + ex.Message;
         }
     }
 
     private void OpenSettings()
     {
-        var window = new SettingsWindow(_settingsStore.Load());
-        if (window.ShowDialog() != true)
+        if (_settingsWindow is not null)
+        {
+            if (!_settingsWindow.IsVisible)
+            {
+                _settingsWindow.Show();
+            }
+
+            if (_settingsWindow.WindowState == WindowState.Minimized)
+            {
+                _settingsWindow.WindowState = WindowState.Normal;
+            }
+
+            _settingsWindow.Activate();
+            _settingsWindow.Topmost = true;
+            _settingsWindow.Topmost = false;
+            _settingsWindow.Focus();
+            return;
+        }
+
+        var window = new SettingsWindow(
+            _settingsStore.Load(),
+            _settingsSaveCoordinator,
+            TryOpenCacheDirectory);
+        _settingsWindow = window;
+        window.Closed += (_, _) =>
+        {
+            if (ReferenceEquals(_settingsWindow, window))
+            {
+                _settingsWindow = null;
+            }
+        };
+        window.Show();
+        window.Activate();
+    }
+
+    private void OnCaptureStarting(object? sender, EventArgs e)
+    {
+        if (_settingsWindow is not { IsVisible: true } window)
         {
             return;
         }
 
-        _settingsStore.Save(window.Settings);
-        _startupService.Reconcile(window.Settings.StartWithWindows);
-        if (!_hotKeyService.Register(window.Settings.HotKey))
-        {
-            _notifyIcon.ShowBalloonTip(3000, "LiteShot", "\u5FEB\u6377\u952E\u6CE8\u518C\u5931\u8D25\uFF0C\u53EF\u80FD\u5DF2\u88AB\u5360\u7528\u3002", WinForms.ToolTipIcon.Warning);
-        }
+        window.Hide();
+        window.Dispatcher.Invoke(static () => { }, DispatcherPriority.ContextIdle);
     }
 }

@@ -19,6 +19,8 @@ public sealed class ScreenshotCoordinator
     private readonly FileLogger _logger;
     private ScreenshotSession? _activeSession;
 
+    public event EventHandler? CaptureStarting;
+
     public ScreenshotCoordinator(
         GdiScreenCaptureService captureService,
         MonitorService monitorService,
@@ -44,6 +46,7 @@ public sealed class ScreenshotCoordinator
             return;
         }
 
+        CaptureStarting?.Invoke(this, EventArgs.Empty);
         CapturedScreen? capture = null;
         ScreenshotSession? session = null;
         try

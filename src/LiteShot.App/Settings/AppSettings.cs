@@ -17,4 +17,17 @@ public sealed class AppSettings
     public double LastFontSize { get; set; } = 24;
 
     public static AppSettings Default => new();
+
+    public AppSettings Clone()
+    {
+        return new AppSettings
+        {
+            HotKey = HotKey.Clone(),
+            StartWithWindows = StartWithWindows,
+            DefaultSaveFormat = DefaultSaveFormat,
+            LastAnnotationColor = LastAnnotationColor,
+            LastLineWidth = LastLineWidth,
+            LastFontSize = LastFontSize
+        };
+    }
 }

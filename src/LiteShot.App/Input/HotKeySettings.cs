@@ -18,6 +18,46 @@ public sealed class HotKeySettings
     [JsonIgnore]
     public static HotKeySettings Default => new();
 
+    public HotKeySettings Clone()
+    {
+        return new HotKeySettings
+        {
+            Control = Control,
+            Alt = Alt,
+            Shift = Shift,
+            Windows = Windows,
+            Key = Key
+        };
+    }
+
+    public bool ValueEquals(HotKeySettings? other)
+    {
+        return other is not null
+            && Control == other.Control
+            && Alt == other.Alt
+            && Shift == other.Shift
+            && Windows == other.Windows
+            && Key == other.Key;
+    }
+
+    public static bool IsValidMainKey(Key key)
+    {
+        return key is not (
+                Key.None
+                or Key.LeftCtrl
+                or Key.RightCtrl
+                or Key.LeftAlt
+                or Key.RightAlt
+                or Key.LeftShift
+                or Key.RightShift
+                or Key.LWin
+                or Key.RWin
+                or Key.System
+                or Key.ImeProcessed
+                or Key.DeadCharProcessed)
+            && KeyInterop.VirtualKeyFromKey(key) != 0;
+    }
+
     public override string ToString()
     {
         var parts = new List<string>();
