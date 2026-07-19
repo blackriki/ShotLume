@@ -56,7 +56,7 @@ public sealed class ScreenshotCoordinator
                 throw new InvalidOperationException("No display monitors were found.");
             }
 
-            session = new ScreenshotSession(capture, monitors);
+            session = new ScreenshotSession(capture, monitors, _logger);
             _activeSession = session;
             session.Style.Color = (System.Windows.Media.Color)System.Windows.Media.ColorConverter.ConvertFromString(settings.LastAnnotationColor);
             session.Style.LineWidth = settings.LastLineWidth;

@@ -13,6 +13,7 @@ public sealed class AnnotationLayer : FrameworkElement
     private readonly MonitorInfo _monitor;
     private PhysicalRect? _mosaicSelection;
     private MosaicRenderSource? _mosaicSource;
+    private bool _previewRenderedForInteraction;
 
     public AnnotationLayer(ScreenshotSession session, MonitorInfo monitor)
     {
@@ -40,6 +41,15 @@ public sealed class AnnotationLayer : FrameworkElement
         if (_session.PreviewAnnotation is { } preview)
         {
             AnnotationRenderer.Render(drawingContext, preview, mosaicSource);
+            if (!_previewRenderedForInteraction)
+            {
+                _session.Log($"TemporaryAnnotationRendered Type={preview.GetType().Name}");
+                _previewRenderedForInteraction = true;
+            }
+        }
+        else
+        {
+            _previewRenderedForInteraction = false;
         }
 
         if (_session.SelectedAnnotationId is { } selectedId)

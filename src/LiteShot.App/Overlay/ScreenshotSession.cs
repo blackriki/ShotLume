@@ -1,5 +1,6 @@
 using LiteShot.App.Annotation;
 using LiteShot.App.Capture;
+using LiteShot.App.Diagnostics;
 using LiteShot.App.Geometry;
 
 namespace LiteShot.App.Overlay;
@@ -9,12 +10,17 @@ public sealed class ScreenshotSession
     public const int MinimumSelectionSize = 8;
 
     private readonly List<OverlayWindow> _windows = [];
+    private readonly FileLogger? _logger;
     private AnnotationTool _tool = AnnotationTool.Select;
 
-    public ScreenshotSession(CapturedScreen capture, IReadOnlyList<MonitorInfo> monitors)
+    public ScreenshotSession(
+        CapturedScreen capture,
+        IReadOnlyList<MonitorInfo> monitors,
+        FileLogger? logger = null)
     {
         Capture = capture;
         Monitors = monitors;
+        _logger = logger;
     }
 
     public event EventHandler? Changed;
@@ -53,6 +59,7 @@ public sealed class ScreenshotSession
                 : value == AnnotationTool.Select
                     ? ScreenshotSessionState.RegionReady
                     : ScreenshotSessionState.AnnotationReady;
+            Log($"ToolChanged Tool={value} State={State}");
             Changed?.Invoke(this, EventArgs.Empty);
         }
     }
@@ -98,6 +105,8 @@ public sealed class ScreenshotSession
         }
 
         State = ScreenshotSessionState.SelectingRegion;
+        Log("RegionSelectionStarted");
+        Log($"InteractionStarted State={State}");
         Changed?.Invoke(this, EventArgs.Empty);
         return true;
     }
@@ -126,6 +135,8 @@ public sealed class ScreenshotSession
             State = ScreenshotSessionState.ResizingRegion;
         }
 
+        Log($"RegionResizeStarted Handle={handle} State={State}");
+        Log($"InteractionStarted State={State}");
         Changed?.Invoke(this, EventArgs.Empty);
         return true;
     }
@@ -176,6 +187,7 @@ public sealed class ScreenshotSession
                 : ScreenshotSessionState.AnnotationReady;
         }
 
+        Log($"InteractionCompleted State={State} Selection={Selection}");
         Changed?.Invoke(this, EventArgs.Empty);
     }
 
@@ -189,6 +201,8 @@ public sealed class ScreenshotSession
         }
 
         State = ScreenshotSessionState.DrawingAnnotation;
+        Log($"AnnotationStarted Tool={Tool}");
+        Log($"InteractionStarted State={State}");
         Changed?.Invoke(this, EventArgs.Empty);
         return true;
     }
@@ -203,6 +217,8 @@ public sealed class ScreenshotSession
         }
 
         State = ScreenshotSessionState.EditingText;
+        Log("TextEditingStarted");
+        Log($"InteractionStarted State={State}");
         Changed?.Invoke(this, EventArgs.Empty);
         return true;
     }
@@ -216,6 +232,7 @@ public sealed class ScreenshotSession
 
         PreviewAnnotation = null;
         State = ScreenshotSessionState.AnnotationReady;
+        Log($"InteractionCompleted State={State}");
         Changed?.Invoke(this, EventArgs.Empty);
     }
 
@@ -227,6 +244,7 @@ public sealed class ScreenshotSession
         }
 
         State = ScreenshotSessionState.AnnotationReady;
+        Log($"InteractionCompleted State={State}");
         Changed?.Invoke(this, EventArgs.Empty);
     }
 
@@ -264,6 +282,8 @@ public sealed class ScreenshotSession
         State = Tool == AnnotationTool.Select
             ? ScreenshotSessionState.RegionReady
             : ScreenshotSessionState.AnnotationReady;
+        Log($"AnnotationCommitted Type={item.GetType().Name} Count={Annotations.Items.Count}");
+        Log($"InteractionCompleted State={State}");
         Changed?.Invoke(this, EventArgs.Empty);
     }
 
@@ -272,6 +292,11 @@ public sealed class ScreenshotSession
         if (item is not null && State != ScreenshotSessionState.DrawingAnnotation)
         {
             return;
+        }
+
+        if (PreviewAnnotation is null && item is not null)
+        {
+            Log($"TemporaryAnnotationCreated Type={item.GetType().Name}");
         }
 
         PreviewAnnotation = item;
@@ -306,6 +331,7 @@ public sealed class ScreenshotSession
             SelectedAnnotationId = null;
         }
 
+        Log($"Delete Count={Annotations.Items.Count}");
         Changed?.Invoke(this, EventArgs.Empty);
     }
 
@@ -332,6 +358,7 @@ public sealed class ScreenshotSession
         State = Tool == AnnotationTool.Select
             ? ScreenshotSessionState.RegionReady
             : ScreenshotSessionState.AnnotationReady;
+        Log($"Undo Count={Annotations.Items.Count}");
         Changed?.Invoke(this, EventArgs.Empty);
     }
 
@@ -348,6 +375,7 @@ public sealed class ScreenshotSession
         State = Tool == AnnotationTool.Select
             ? ScreenshotSessionState.RegionReady
             : ScreenshotSessionState.AnnotationReady;
+        Log($"Redo Count={Annotations.Items.Count}");
         Changed?.Invoke(this, EventArgs.Empty);
     }
 
@@ -426,5 +454,10 @@ public sealed class ScreenshotSession
             or AnnotationTool.Arrow
             or AnnotationTool.Pen
             or AnnotationTool.Mosaic;
+    }
+
+    internal void Log(string message)
+    {
+        _logger?.Info(message);
     }
 }

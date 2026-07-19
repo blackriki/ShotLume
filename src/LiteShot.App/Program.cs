@@ -29,7 +29,17 @@ public static class Program
         };
 
         var logger = new FileLogger(LiteShotPaths.LogDirectory);
-        logger.Info("LiteShot starting.");
+        logger.Info($"LiteShot starting. Commit={BuildInfo.CommitHash}");
+        AppDomain.CurrentDomain.UnhandledException += (_, eventArgs) =>
+        {
+            logger.Error("Unhandled process exception.", eventArgs.ExceptionObject as Exception);
+        };
+        TaskScheduler.UnobservedTaskException += (_, eventArgs) =>
+        {
+            logger.Error("Unobserved task exception.", eventArgs.Exception);
+            eventArgs.SetObserved();
+        };
+        application.Exit += (_, _) => logger.Info("WPF application exit requested.");
 
         var settingsStore = new AppSettingsStore(LiteShotPaths.SettingsFilePath, logger);
         var settings = settingsStore.Load();
@@ -66,6 +76,14 @@ public static class Program
             startupService,
             hotKeyService,
             logger);
+        application.DispatcherUnhandledException += (_, eventArgs) =>
+        {
+            logger.Error("Unhandled UI exception.", eventArgs.Exception);
+            trayApplication.ShowMessage(
+                "LiteShot",
+                "\u7A0B\u5E8F\u9047\u5230\u9519\u8BEF\uFF0C\u5DF2\u8BB0\u5F55\u65E5\u5FD7\u5E76\u7EE7\u7EED\u8FD0\u884C\u3002");
+            eventArgs.Handled = true;
+        };
 
         singleInstance.CommandReceived += (_, command) =>
         {

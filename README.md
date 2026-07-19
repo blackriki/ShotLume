@@ -94,6 +94,6 @@ LiteShot does not upload screenshots, inspect clipboard paste targets, intercept
 
 - The first usable version is intentionally minimal.
 - Window snapping uses top-level Win32 window hit testing and may miss unusual custom windows.
-- The mosaic tool is a visual block overlay in this first version, not a destructive pixelation filter until final composition improvements.
+- The mosaic tool previews and composes locally pixelated screen content.
 - Mixed-DPI behavior requires manual verification on real monitor combinations.
 - QQ, WeChat, File Explorer, desktop paste, and Office paste behavior must be manually verified.

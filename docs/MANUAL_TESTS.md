@@ -91,7 +91,7 @@ This test is manual. Do not report it as automatically verified.
 3. Confirm the size label shows physical pixel size.
 4. Move the selection.
 5. Resize from each edge and corner.
-6. Drag outside the selection to create a new selection.
+6. Drag outside the selection and confirm it does not create a second selection.
 7. Press `Esc` and confirm the capture cancels.
 8. Start capture again and press `Enter`; confirm output is copied.
 

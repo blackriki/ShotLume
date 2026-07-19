@@ -6,6 +6,7 @@ using System.Windows.Media.Imaging;
 using System.Windows.Shapes;
 using LiteShot.App.Annotation;
 using LiteShot.App.Capture;
+using LiteShot.App.Diagnostics;
 using LiteShot.App.Geometry;
 using LiteShot.App.Output;
 using Microsoft.Win32;
@@ -24,6 +25,17 @@ public sealed class OverlayWindow : Window
     private readonly AnnotationLayer _annotationLayer;
     private readonly TextBlock _sizeText = new() { Foreground = Brushes.White, Background = Brushes.Black, Padding = new Thickness(4, 2, 4, 2), IsHitTestVisible = false };
     private readonly StackPanel _toolbar = new() { Orientation = Orientation.Horizontal, Background = Brushes.White };
+#if DEBUG
+    private readonly TextBlock _debugText = new()
+    {
+        Foreground = Brushes.White,
+        Background = new SolidColorBrush(Color.FromArgb(220, 0, 0, 0)),
+        Padding = new Thickness(6),
+        FontFamily = new FontFamily("Consolas"),
+        FontSize = 12,
+        IsHitTestVisible = false
+    };
+#endif
     private readonly Dictionary<AnnotationTool, Button> _toolButtons = [];
     private readonly List<Rectangle> _selectionHandles = [];
     private Button _deleteButton = null!;
@@ -36,6 +48,7 @@ public sealed class OverlayWindow : Window
     private bool _creatingSelection;
     private List<Point>? _penPoints;
     private TextBox? _textEditor;
+    private SelectionHandle _currentHitHandle = SelectionHandle.None;
 
     public OverlayWindow(ScreenshotSession session, MonitorInfo monitor, WindowHitTestService windowHitTestService)
     {
@@ -45,7 +58,18 @@ public sealed class OverlayWindow : Window
         _annotationLayer = new AnnotationLayer(session, monitor);
         WindowStyle = WindowStyle.None;
         ResizeMode = ResizeMode.NoResize;
+#if DEBUG
+        var interactionDebugEnabled = string.Equals(
+            Environment.GetEnvironmentVariable("LITESHOT_INTERACTION_DEBUG"),
+            "1",
+            StringComparison.Ordinal);
+        Title = interactionDebugEnabled
+            ? $"LiteShot Overlay [{BuildInfo.CommitHash}]"
+            : string.Empty;
+        ShowInTaskbar = interactionDebugEnabled;
+#else
         ShowInTaskbar = false;
+#endif
         Topmost = true;
         AllowsTransparency = true;
         Background = Brushes.Transparent;
@@ -67,18 +91,32 @@ public sealed class OverlayWindow : Window
         BuildToolbar();
         _canvas.Children.Add(_toolbar);
         _toolbar.Visibility = Visibility.Collapsed;
+#if DEBUG
+        if (interactionDebugEnabled)
+        {
+            Panel.SetZIndex(_debugText, 1000);
+            Canvas.SetLeft(_debugText, 8);
+            Canvas.SetTop(_debugText, 8);
+            _canvas.Children.Add(_debugText);
+        }
+#endif
 
         _session.Changed += (_, _) =>
         {
             Redraw();
             _annotationLayer.InvalidateVisual();
+            UpdateDebugInfo();
         };
         MouseDown += OnMouseDown;
         MouseMove += OnMouseMove;
         MouseUp += OnMouseUp;
         PreviewMouseRightButtonDown += OnMouseRightButtonDown;
         KeyDown += OnKeyDown;
-        Loaded += (_, _) => Focus();
+        Loaded += (_, _) =>
+        {
+            Focus();
+            UpdateDebugInfo();
+        };
     }
 
     private void AddScreenshotImage()
@@ -185,6 +223,10 @@ public sealed class OverlayWindow : Window
         }
 
         _dragStartDip = e.GetPosition(this);
+        _currentHitHandle = HitSelectionHandle(_dragStartDip);
+        _session.Log(
+            $"MouseDown Tool={_session.Tool} State={_session.State} " +
+            $"Point={_dragStartDip.X:F1},{_dragStartDip.Y:F1} Hit={_currentHitHandle}");
         if (e.ClickCount == 2 && CanCompleteFromDoubleClick(_dragStartDip))
         {
             _session.Complete();
@@ -266,7 +308,7 @@ public sealed class OverlayWindow : Window
         }
 
         _session.SelectAnnotation(null);
-        _dragHandle = HitSelectionHandle(_dragStartDip);
+        _dragHandle = _currentHitHandle;
         if (!insideSelection && _dragHandle == SelectionHandle.None)
         {
             e.Handled = true;
@@ -287,6 +329,8 @@ public sealed class OverlayWindow : Window
         if (!_dragging)
         {
             UpdateSnap(point);
+            _currentHitHandle = HitSelectionHandle(point);
+            UpdateDebugInfo();
             Cursor = CursorForPoint(point);
             return;
         }
@@ -575,6 +619,7 @@ public sealed class OverlayWindow : Window
     {
         _dragging = true;
         CaptureMouse();
+        UpdateDebugInfo();
     }
 
     private void StopDragging()
@@ -584,6 +629,8 @@ public sealed class OverlayWindow : Window
         {
             ReleaseMouseCapture();
         }
+
+        UpdateDebugInfo();
     }
 
     private bool CanCompleteFromDoubleClick(Point point)
@@ -630,6 +677,23 @@ public sealed class OverlayWindow : Window
         Canvas.SetTop(_sizeText, Math.Max(0, dip.Y - 28));
         Canvas.SetLeft(_toolbar, Math.Min(Math.Max(0, dip.X), Math.Max(0, Width - 430)));
         Canvas.SetTop(_toolbar, dip.Y + dip.Height + 8 < Height ? dip.Y + dip.Height + 8 : Math.Max(0, dip.Y - 38));
+    }
+
+    private void UpdateDebugInfo()
+    {
+#if DEBUG
+        _debugText.Text =
+            $"ActiveTool: {_session.Tool}\n" +
+            $"InteractionState: {_session.State}\n" +
+            $"Selection: {_session.Selection is not null}\n" +
+            $"Selection Rect: {_session.Selection?.ToString() ?? "<none>"}\n" +
+            $"MouseCaptured: {IsMouseCaptured}\n" +
+            $"HitHandle: {_currentHitHandle}\n" +
+            $"TemporaryAnnotation: {_session.PreviewAnnotation?.GetType().Name ?? "<none>"}\n" +
+            $"AnnotationCount: {_session.Annotations.Items.Count}\n" +
+            $"SelectedAnnotation: {_session.SelectedAnnotationId?.ToString() ?? "<none>"}\n" +
+            $"Commit: {BuildInfo.CommitHash}";
+#endif
     }
 
     private void UpdateToolButtons()
