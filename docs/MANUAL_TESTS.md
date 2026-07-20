@@ -222,7 +222,7 @@ Run this section at 100%, 125%, 150%, and 200% display scaling.
 25. Switch among rectangle, arrow, pen, and text; confirm the integrated pointer above the contextual property bar follows the active primary tool.
 26. Near the left and right display edges, confirm the pointer remains inside the property bar's rounded-corner safe area and points toward the active tool as closely as space permits.
 27. Confirm the contextual surface is slightly lighter than the main toolbar while both retain the same border, corner, hover, and selected-state language.
-28. Confirm the mosaic primary icon uses staggered pixel blocks of increasing size and is not mistaken for an application menu or window grid.
+28. Confirm the mosaic primary icon uses a compact rounded pixel tile with diagonal cutouts, remains recognizable in active and disabled states, and is not mistaken for an application menu or window grid.
 
 ## Settings UI P1 Acceptance
 

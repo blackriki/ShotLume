@@ -1056,11 +1056,16 @@ public sealed class CaptureUiTests
 
                 Assert.IsTrue(geometry.Bounds.Height > geometry.Bounds.Width);
                 Assert.IsTrue(geometry.Bounds.Top < 4);
-                Assert.AreEqual(6, mosaicGeometry.Children.Count);
-                Assert.IsTrue(mosaicGeometry.Children
+                var mosaicRects = mosaicGeometry.Children
                     .Cast<RectangleGeometry>()
-                    .Select(child => child.Rect.Width)
-                    .SequenceEqual([2.6, 3.4, 4.4, 3.2, 4.2, 4.8]));
+                    .ToArray();
+                Assert.AreEqual(FillRule.EvenOdd, mosaicGeometry.FillRule);
+                Assert.AreEqual(3, mosaicRects.Length);
+                Assert.AreEqual(new Rect(3, 3, 14, 14), mosaicRects[0].Rect);
+                Assert.AreEqual(new Rect(4.3, 4.3, 5.3, 5.3), mosaicRects[1].Rect);
+                Assert.AreEqual(new Rect(10.4, 10.4, 5.3, 5.3), mosaicRects[2].Rect);
+                Assert.IsTrue(mosaicRects[1].Rect.Right < mosaicRects[2].Rect.Left);
+                Assert.IsTrue(mosaicRects[1].Rect.Bottom < mosaicRects[2].Rect.Top);
                 Assert.AreNotEqual(toolbarHover.Color, toolbarActive.Color);
                 Assert.IsTrue(contextStyle.Setters.Count > 0);
 
@@ -1266,6 +1271,56 @@ public sealed class CaptureUiTests
             + 4;
 
         Assert.AreEqual(expectedCenter, pointerCenter, 0.001);
+    }
+
+    [TestMethod]
+    public void ContextBarOutlineConnectsThePointerWithoutAnInteriorSeam()
+    {
+        var outline = OverlayLayout.CreateContextBarOutline(
+            new Size(432, 41),
+            pointerLeft: 50,
+            pointerWidth: 8,
+            pointerHeight: 5,
+            cornerRadius: 6,
+            strokeThickness: 1);
+
+        Assert.IsTrue(outline.IsFrozen);
+        for (var y = 0.75; y <= 6.75; y += 0.5)
+        {
+            Assert.IsTrue(
+                outline.FillContains(new Point(54, y)),
+                $"The pointer and property surface are disconnected at y={y}.");
+        }
+    }
+
+    [TestMethod]
+    public void SwitchingFromMosaicRestoresTheContextBarAndPointerOutline()
+    {
+        using var capture = CreateCapture();
+        var session = CreateReadySession(capture);
+        session.Tool = AnnotationTool.Mosaic;
+        Assert.IsFalse(ContextPropertyBarState.FromSession(session).IsVisible);
+
+        session.Tool = AnnotationTool.Text;
+        var state = ContextPropertyBarState.FromSession(session);
+        var layout = PositionToolbarGroup(
+            new Rect(120, 100, 400, 250),
+            new Size(432, 41),
+            state.ActiveTool,
+            state.IsVisible,
+            new Size(800, 600));
+        var outline = OverlayLayout.CreateContextBarOutline(
+            new Size(432, 41),
+            layout.PropertyPointerLeft,
+            pointerWidth: 8,
+            pointerHeight: 5,
+            cornerRadius: 6,
+            strokeThickness: 1);
+
+        Assert.IsTrue(state.IsVisible);
+        Assert.AreEqual(layout.ToolbarPoint.X, layout.PropertyBarPoint.X);
+        Assert.IsTrue(outline.FillContains(
+            new Point(layout.PropertyPointerLeft + 4, 3)));
     }
 
     [TestMethod]

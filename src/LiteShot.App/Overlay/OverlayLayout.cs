@@ -1,4 +1,5 @@
 using System.Windows;
+using System.Windows.Media;
 using LiteShot.App.Annotation;
 using LiteShot.App.Capture;
 using LiteShot.App.Geometry;
@@ -93,6 +94,88 @@ internal static class OverlayLayout
             + (index * buttonSlotWidth)
             + buttonMargin.Left
             + (buttonSize / 2);
+    }
+
+    public static System.Windows.Media.Geometry CreateContextBarOutline(
+        Size size,
+        double pointerLeft,
+        double pointerWidth,
+        double pointerHeight,
+        double cornerRadius,
+        double strokeThickness)
+    {
+        if (size.Width <= 0 || size.Height <= pointerHeight)
+        {
+            return System.Windows.Media.Geometry.Empty;
+        }
+
+        var inset = Math.Max(0, strokeThickness / 2);
+        var left = inset;
+        var top = pointerHeight + inset;
+        var right = size.Width - inset;
+        var bottom = size.Height - inset;
+        var radius = Math.Clamp(
+            cornerRadius,
+            0,
+            Math.Min((right - left) / 2, (bottom - top) / 2));
+        var minimumPointerLeft = left + radius;
+        var maximumPointerLeft = right - radius - pointerWidth;
+        var actualPointerLeft = maximumPointerLeft >= minimumPointerLeft
+            ? Math.Clamp(pointerLeft, minimumPointerLeft, maximumPointerLeft)
+            : Math.Max(left, (size.Width - pointerWidth) / 2);
+        var pointerRight = actualPointerLeft + pointerWidth;
+        var pointerApex = new Point(actualPointerLeft + (pointerWidth / 2), inset);
+
+        var outline = new StreamGeometry();
+        using (var context = outline.Open())
+        {
+            context.BeginFigure(
+                new Point(left + radius, top),
+                isFilled: true,
+                isClosed: true);
+            context.LineTo(new Point(actualPointerLeft, top), isStroked: true, isSmoothJoin: false);
+            context.LineTo(pointerApex, isStroked: true, isSmoothJoin: true);
+            context.LineTo(new Point(pointerRight, top), isStroked: true, isSmoothJoin: true);
+            context.LineTo(new Point(right - radius, top), isStroked: true, isSmoothJoin: false);
+            context.ArcTo(
+                new Point(right, top + radius),
+                new Size(radius, radius),
+                rotationAngle: 0,
+                isLargeArc: false,
+                SweepDirection.Clockwise,
+                isStroked: true,
+                isSmoothJoin: true);
+            context.LineTo(new Point(right, bottom - radius), isStroked: true, isSmoothJoin: false);
+            context.ArcTo(
+                new Point(right - radius, bottom),
+                new Size(radius, radius),
+                rotationAngle: 0,
+                isLargeArc: false,
+                SweepDirection.Clockwise,
+                isStroked: true,
+                isSmoothJoin: true);
+            context.LineTo(new Point(left + radius, bottom), isStroked: true, isSmoothJoin: false);
+            context.ArcTo(
+                new Point(left, bottom - radius),
+                new Size(radius, radius),
+                rotationAngle: 0,
+                isLargeArc: false,
+                SweepDirection.Clockwise,
+                isStroked: true,
+                isSmoothJoin: true);
+            context.LineTo(new Point(left, top + radius), isStroked: true, isSmoothJoin: false);
+            context.ArcTo(
+                new Point(left + radius, top),
+                new Size(radius, radius),
+                rotationAngle: 0,
+                isLargeArc: false,
+                SweepDirection.Clockwise,
+                isStroked: true,
+                isSmoothJoin: true);
+        }
+
+        outline.Freeze();
+        return outline;
     }
 
     public static Point PositionSizeBadge(
