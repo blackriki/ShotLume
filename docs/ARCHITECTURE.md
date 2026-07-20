@@ -35,8 +35,10 @@ LiteShot is a WPF tray application targeting Windows 11 x64 and .NET 10. The app
 5. One `OverlayWindow` is created for each monitor.
 6. Selection state is stored in physical pixels.
 7. Each overlay maps physical pixels to local WPF DIPs for display and interaction.
-8. Confirmation crops the captured virtual desktop, composes annotations, saves PNG cache, and writes clipboard formats.
-9. Cancel or completion closes all overlays and releases session references.
+8. The toolbar reads the active tool and style from the same `ScreenshotSession`; the contextual property bar writes directly to that style without a second state model or popup window.
+9. The main toolbar and contextual property bar are positioned from one combined bounding rectangle on the monitor containing the largest selection area.
+10. Confirmation crops the captured virtual desktop, composes annotations, saves PNG cache, and writes clipboard formats.
+11. Cancel or completion closes all overlays and releases session references.
 
 ## Clipboard Output
 

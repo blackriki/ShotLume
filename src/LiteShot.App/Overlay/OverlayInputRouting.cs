@@ -12,4 +12,26 @@ internal static class OverlayInputRouting
                 && source is Visual visual
                 && ancestor.IsAncestorOf(visual);
     }
+
+    public static bool IsUiInput(
+        DependencyObject source,
+        params DependencyObject?[] inputSurfaces)
+    {
+        return inputSurfaces.Any(surface =>
+            surface is not null && IsWithin(surface, source));
+    }
+
+    public static bool TryHandleUiInput(
+        RoutedEventArgs eventArgs,
+        DependencyObject source,
+        params DependencyObject?[] inputSurfaces)
+    {
+        if (!IsUiInput(source, inputSurfaces))
+        {
+            return false;
+        }
+
+        eventArgs.Handled = true;
+        return true;
+    }
 }

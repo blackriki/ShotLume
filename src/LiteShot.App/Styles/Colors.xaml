@@ -31,7 +31,7 @@
     <SolidColorBrush x:Key="Toolbar.ActiveIcon" Color="#C6E4FA" />
     <SolidColorBrush x:Key="Toolbar.Focus" Color="#B7DAFF" />
     <SolidColorBrush x:Key="Toolbar.SizeBadge" Color="#E6202328" />
-    <SolidColorBrush x:Key="Toolbar.PopupSurface" Color="#F522252A" />
+    <SolidColorBrush x:Key="Toolbar.ContextSurface" Color="#292D33" />
 
     <SolidColorBrush x:Key="Overlay.Dim" Color="#75000000" />
     <SolidColorBrush x:Key="Overlay.InitialDim" Color="#33000000" />

@@ -1,7 +1,6 @@
 using System.Windows;
 using System.Windows.Automation;
 using System.Windows.Controls;
-using System.Windows.Controls.Primitives;
 using System.Windows.Data;
 using System.Windows.Input;
 using System.Windows.Media;
@@ -43,15 +42,8 @@ public sealed class OverlayWindow : Window
     private readonly Border _sizeBadge = new() { IsHitTestVisible = false };
     private readonly StackPanel _toolbar = new() { Orientation = Orientation.Horizontal };
     private readonly Border _toolbarContainer = new();
-    private readonly StackPanel _propertyGroup = new() { Orientation = Orientation.Horizontal };
-    private readonly Popup _propertyPopup = new()
-    {
-        AllowsTransparency = true,
-        Placement = PlacementMode.Top,
-        PopupAnimation = PopupAnimation.None,
-        StaysOpen = false,
-        VerticalOffset = -4
-    };
+    private readonly StackPanel _contextPropertyBar = new() { Orientation = Orientation.Horizontal };
+    private readonly Border _contextPropertyBarContainer = new();
 #if DEBUG
     private readonly TextBlock _debugText = new()
     {
@@ -65,14 +57,10 @@ public sealed class OverlayWindow : Window
 #endif
     private readonly Dictionary<AnnotationTool, Button> _toolButtons = [];
     private readonly List<Rectangle> _selectionHandles = [];
-    private Border _afterPropertiesSeparator = null!;
-    private Button _colorButton = null!;
-    private Button _lineWidthButton = null!;
-    private Button _fontSizeButton = null!;
     private Button _deleteButton = null!;
     private Button _undoButton = null!;
     private Button _redoButton = null!;
-    private Button? _openPropertyButton;
+    private ContextPropertyBarState? _renderedContextPropertyState;
     private Point _dragStartDip;
     private PhysicalRect? _selectionAtDragStart;
     private SelectionHandle _dragHandle = SelectionHandle.None;
@@ -128,6 +116,8 @@ public sealed class OverlayWindow : Window
         BuildToolbar();
         _canvas.Children.Add(_toolbarContainer);
         _toolbarContainer.Visibility = Visibility.Collapsed;
+        _canvas.Children.Add(_contextPropertyBarContainer);
+        _contextPropertyBarContainer.Visibility = Visibility.Collapsed;
 #if DEBUG
         if (interactionDebugEnabled)
         {
@@ -153,7 +143,6 @@ public sealed class OverlayWindow : Window
         ContextMenuOpening += OnContextMenuOpening;
         PreviewKeyDown += OnPreviewKeyDown;
         KeyDown += OnKeyDown;
-        Closed += (_, _) => ClosePropertyPopup();
         Loaded += (_, _) =>
         {
             Focus();
@@ -185,6 +174,16 @@ public sealed class OverlayWindow : Window
         _toolbarContainer.CornerRadius = Resource<CornerRadius>("Toolbar.CornerRadius");
         _toolbarContainer.Child = _toolbar;
         _toolbarContainer.SnapsToDevicePixels = true;
+
+        _contextPropertyBarContainer.Height = Resource<double>("ContextBar.Height");
+        _contextPropertyBarContainer.Padding = Resource<Thickness>("ContextBar.Padding");
+        _contextPropertyBarContainer.Background = Resource<Brush>("Toolbar.ContextSurface");
+        _contextPropertyBarContainer.BorderBrush = Resource<Brush>("Toolbar.Border");
+        _contextPropertyBarContainer.BorderThickness = new Thickness(1);
+        _contextPropertyBarContainer.CornerRadius = Resource<CornerRadius>("ContextBar.CornerRadius");
+        _contextPropertyBarContainer.Child = _contextPropertyBar;
+        _contextPropertyBarContainer.SnapsToDevicePixels = true;
+        _contextPropertyBarContainer.MouseDown += (_, e) => e.Handled = true;
     }
 
     private void AddScreenshotImage()
@@ -214,21 +213,6 @@ public sealed class OverlayWindow : Window
         AddToolButton("Icon.Text", AnnotationTool.Text, "\u6587\u5B57");
         AddToolButton("Icon.Mosaic", AnnotationTool.Mosaic, "\u9A6C\u8D5B\u514B");
         AddSeparator();
-
-        _colorButton = AddPropertyButton(
-            "Icon.Color",
-            "\u989C\u8272",
-            button => TogglePropertyPopup(button, BuildColorOptions()));
-        _lineWidthButton = AddPropertyButton(
-            "Icon.LineWidth",
-            "\u7EBF\u5BBD",
-            button => TogglePropertyPopup(button, BuildLineWidthOptions()));
-        _fontSizeButton = AddPropertyButton(
-            "Icon.FontSize",
-            "\u5B57\u53F7",
-            button => TogglePropertyPopup(button, BuildFontSizeOptions()));
-        _toolbar.Children.Add(_propertyGroup);
-        _afterPropertiesSeparator = AddSeparator();
 
         _deleteButton = AddCommandButton(
             _toolbar,
@@ -306,23 +290,6 @@ public sealed class OverlayWindow : Window
         _toolButtons.Add(tool, button);
     }
 
-    private Button AddPropertyButton(
-        string iconKey,
-        string toolTip,
-        Action<Button> openPopup)
-    {
-        var button = CreateIconButton(iconKey, toolTip, "ToolbarIconButtonStyle");
-        button.Click += (_, e) =>
-        {
-            FinishTextEdit(commit: true);
-            openPopup(button);
-            Focus();
-            e.Handled = true;
-        };
-        _propertyGroup.Children.Add(button);
-        return button;
-    }
-
     private Button AddCommandButton(
         Panel target,
         string iconKey,
@@ -334,7 +301,6 @@ public sealed class OverlayWindow : Window
         button.Click += (_, e) =>
         {
             FinishTextEdit(commit: true);
-            ClosePropertyPopup();
             action();
             Focus();
             e.Handled = true;
@@ -395,62 +361,60 @@ public sealed class OverlayWindow : Window
         CaptureToolbarCommandRouter.Execute(command, _session, SavePng);
     }
 
-    private UIElement BuildColorOptions()
+    private ContextPropertyBarState UpdateContextPropertyBar()
     {
-        var panel = new UniformGrid
+        var state = ContextPropertyBarState.FromSession(_session);
+        if (_renderedContextPropertyState == state)
         {
-            Rows = 1,
-            Columns = AnnotationPalette.Length
-        };
-        foreach (var (resourceKey, name) in AnnotationPalette)
-        {
-            var brush = Resource<SolidColorBrush>(resourceKey);
-            var selected = brush.Color == _session.Style.Color;
-            var swatch = new Border
-            {
-                Width = 18,
-                Height = 18,
-                Background = brush,
-                BorderBrush = selected
-                    ? Resource<Brush>("Toolbar.Icon")
-                    : Resource<Brush>("Toolbar.Border"),
-                BorderThickness = selected ? new Thickness(2) : new Thickness(1),
-                CornerRadius = new CornerRadius(4)
-            };
-            var button = new Button
-            {
-                Width = 28,
-                Height = 28,
-                Margin = new Thickness(1),
-                Content = swatch,
-                Style = Resource<Style>("ToolbarPopoverOptionStyle"),
-                ToolTip = name
-            };
-            AutomationProperties.SetName(button, name);
-            button.Click += (_, e) =>
-            {
-                _session.Style.Color = brush.Color;
-                ClosePropertyPopup();
-                Focus();
-                e.Handled = true;
-            };
-            panel.Children.Add(button);
+            return state;
         }
 
-        return WrapPopupContent(panel);
+        _contextPropertyBar.Children.Clear();
+        if (state.ShowLineWidth)
+        {
+            AddContextLabel("\u7C97\u7EC6");
+            AddLineWidthOptions(state);
+        }
+
+        if (state.ShowFontSize)
+        {
+            AddContextLabel("\u5B57\u53F7");
+            AddFontSizeOptions(state);
+        }
+
+        if (state.ShowColor)
+        {
+            AddContextSeparator();
+            AddContextLabel("\u989C\u8272");
+            AddColorOptions(state);
+        }
+
+        if (state.ShowFixedMosaicBlockSize)
+        {
+            AddContextLabel("\u50CF\u7D20\u5757");
+            AddFixedMosaicBlockSize(state.MosaicBlockSize);
+        }
+
+        _renderedContextPropertyState = state;
+        return state;
     }
 
-    private UIElement BuildLineWidthOptions()
+    private void AddContextLabel(string text)
     {
-        var panel = new StackPanel { Orientation = Orientation.Horizontal };
-        foreach (var width in new[] { 1d, 3d, 5d, 8d })
+        _contextPropertyBar.Children.Add(new TextBlock
         {
-            var selected = CaptureToolbarState.IsLineWidthSelected(
-                _session.Style.LineWidth,
-                width);
+            Text = text,
+            Style = Resource<Style>("ContextPropertyLabelStyle")
+        });
+    }
+
+    private void AddLineWidthOptions(ContextPropertyBarState state)
+    {
+        foreach (var width in ContextPropertyBarState.LineWidths)
+        {
             var line = new Rectangle
             {
-                Width = 18,
+                Width = 22,
                 Height = Math.Max(1, width),
                 RadiusX = width / 2,
                 RadiusY = width / 2,
@@ -461,94 +425,136 @@ public sealed class OverlayWindow : Window
                 RelativeSource = new RelativeSource(RelativeSourceMode.FindAncestor, typeof(Control), 1)
             });
 
-            var button = CreatePopupOptionButton(line, $"\u7EBF\u5BBD {width:0}", () =>
-            {
-                _session.Style.LineWidth = width;
-            });
-            button.Tag = selected ? "Active" : null;
-            panel.Children.Add(button);
+            var button = CreateContextOptionButton(
+                line,
+                $"\u7EBF\u5BBD {width:0}",
+                34,
+                () => ContextPropertyCommandRouter.SetLineWidth(_session, width));
+            button.Tag = state.IsLineWidthSelected(width) ? "Active" : null;
+            _contextPropertyBar.Children.Add(button);
         }
-
-        return WrapPopupContent(panel);
     }
 
-    private UIElement BuildFontSizeOptions()
+    private void AddFontSizeOptions(ContextPropertyBarState state)
     {
-        var panel = new StackPanel { Orientation = Orientation.Horizontal };
-        foreach (var size in new[] { 16d, 20d, 24d, 32d })
+        foreach (var size in ContextPropertyBarState.FontSizes)
         {
             var label = new TextBlock
             {
                 Text = size.ToString("0"),
-                Foreground = Brushes.White,
-                FontSize = 12,
-                FontWeight = FontWeights.SemiBold,
                 VerticalAlignment = VerticalAlignment.Center
             };
-            panel.Children.Add(CreatePopupOptionButton(label, $"\u5B57\u53F7 {size:0}", () =>
-            {
-                _session.Style.FontSize = size;
-            }));
+            var button = CreateContextOptionButton(
+                label,
+                $"\u5B57\u53F7 {size:0}",
+                36,
+                () => ContextPropertyCommandRouter.SetFontSize(_session, size));
+            button.Tag = state.IsFontSizeSelected(size) ? "Active" : null;
+            _contextPropertyBar.Children.Add(button);
         }
-
-        return WrapPopupContent(panel);
     }
 
-    private Button CreatePopupOptionButton(
+    private void AddColorOptions(ContextPropertyBarState state)
+    {
+        foreach (var (resourceKey, name) in AnnotationPalette)
+        {
+            var brush = Resource<SolidColorBrush>(resourceKey);
+            var swatch = new Border
+            {
+                Width = 16,
+                Height = 16,
+                Background = brush,
+                BorderBrush = Resource<Brush>("Toolbar.Border"),
+                BorderThickness = new Thickness(1),
+                CornerRadius = new CornerRadius(4)
+            };
+            var button = CreateContextOptionButton(
+                swatch,
+                name,
+                28,
+                () => ContextPropertyCommandRouter.SetColor(_session, brush.Color));
+            button.Tag = state.IsColorSelected(brush.Color) ? "Active" : null;
+            _contextPropertyBar.Children.Add(button);
+        }
+    }
+
+    private void AddFixedMosaicBlockSize(int blockSize)
+    {
+        var pixels = new StackPanel
+        {
+            Orientation = Orientation.Horizontal,
+            VerticalAlignment = VerticalAlignment.Center
+        };
+        foreach (var size in new[] { 4d, 6d, 8d })
+        {
+            pixels.Children.Add(new Rectangle
+            {
+                Width = size,
+                Height = size,
+                Margin = new Thickness(1, 0, 1, 0),
+                Fill = Resource<Brush>("Toolbar.ActiveIcon"),
+                RadiusX = 1,
+                RadiusY = 1,
+                VerticalAlignment = VerticalAlignment.Center
+            });
+        }
+
+        pixels.Children.Add(new TextBlock
+        {
+            Text = $"{blockSize} px \u56FA\u5B9A",
+            Margin = new Thickness(5, 0, 2, 0),
+            Foreground = Resource<Brush>("Toolbar.Icon"),
+            FontSize = 12,
+            VerticalAlignment = VerticalAlignment.Center
+        });
+        var container = new Border
+        {
+            Height = Resource<double>("ContextBar.OptionHeight"),
+            Padding = new Thickness(5, 0, 5, 0),
+            CornerRadius = Resource<CornerRadius>("ContextBar.OptionCornerRadius"),
+            Background = Resource<Brush>("Toolbar.Active"),
+            Child = pixels,
+            ToolTip = $"\u5F53\u524D\u9A6C\u8D5B\u514B\u50CF\u7D20\u5757 {blockSize} px\uFF08\u56FA\u5B9A\uFF09"
+        };
+        AutomationProperties.SetName(
+            container,
+            $"\u9A6C\u8D5B\u514B\u50CF\u7D20\u5757 {blockSize} px\uFF0C\u56FA\u5B9A");
+        _contextPropertyBar.Children.Add(container);
+    }
+
+    private Button CreateContextOptionButton(
         UIElement content,
         string accessibleName,
-        Action action)
+        double width,
+        Func<bool> apply)
     {
         var button = new Button
         {
+            Width = width,
             Content = content,
-            Style = Resource<Style>("ToolbarPopoverOptionStyle"),
+            Style = Resource<Style>("ContextPropertyOptionStyle"),
             ToolTip = accessibleName
         };
         AutomationProperties.SetName(button, accessibleName);
         button.Click += (_, e) =>
         {
-            action();
-            ClosePropertyPopup();
-            Focus();
+            if (apply())
+            {
+                _renderedContextPropertyState = null;
+                Redraw();
+            }
+
             e.Handled = true;
         };
         return button;
     }
 
-    private Border WrapPopupContent(UIElement content)
+    private void AddContextSeparator()
     {
-        return new Border
+        _contextPropertyBar.Children.Add(new Border
         {
-            Padding = new Thickness(5),
-            Background = Resource<Brush>("Toolbar.PopupSurface"),
-            BorderBrush = Resource<Brush>("Toolbar.Border"),
-            BorderThickness = new Thickness(1),
-            CornerRadius = Resource<CornerRadius>("Toolbar.CornerRadius"),
-            Child = content
-        };
-    }
-
-    private void TogglePropertyPopup(Button anchor, UIElement content)
-    {
-        if (_propertyPopup.IsOpen && ReferenceEquals(_openPropertyButton, anchor))
-        {
-            ClosePropertyPopup();
-            return;
-        }
-
-        ClosePropertyPopup();
-        _openPropertyButton = anchor;
-        _propertyPopup.PlacementTarget = anchor;
-        _propertyPopup.Child = content;
-        _propertyPopup.IsOpen = true;
-    }
-
-    private void ClosePropertyPopup()
-    {
-        _propertyPopup.IsOpen = false;
-        _propertyPopup.Child = null;
-        _openPropertyButton = null;
+            Style = Resource<Style>("ContextPropertySeparatorStyle")
+        });
     }
 
     private void OnPreviewMouseLeftButtonDown(object sender, MouseButtonEventArgs e)
@@ -563,7 +569,7 @@ public sealed class OverlayWindow : Window
         var hitHandle = HitSelectionHandle(point);
         var context = new CaptureDoubleClickContext(
             IsInsideSelection: IsInsideSelection(point),
-            IsUiInput: !cancelledInitialTextClick && IsEditorOrToolbarInput(e.OriginalSource),
+            IsUiInput: !cancelledInitialTextClick && IsUiInput(e.OriginalSource),
             IsResizeHandle: hitHandle is not (SelectionHandle.None or SelectionHandle.Move),
             HasPointerInteraction: _dragging
                 || _penPoints is not null
@@ -577,7 +583,6 @@ public sealed class OverlayWindow : Window
         e.Handled = true;
         CaptureDoubleClickCompletion.TryComplete(_session, context, () =>
         {
-            ClosePropertyPopup();
             _penPoints = null;
             _session.SetPreviewAnnotation(null);
         });
@@ -590,13 +595,17 @@ public sealed class OverlayWindow : Window
             return;
         }
 
-        if (IsEditorOrToolbarInput(e.OriginalSource))
+        if (e.OriginalSource is DependencyObject source
+            && OverlayInputRouting.TryHandleUiInput(
+                e,
+                source,
+                _toolbarContainer,
+                _contextPropertyBarContainer,
+                _textEditor))
         {
-            e.Handled = true;
             return;
         }
 
-        ClosePropertyPopup();
         Focus();
         if (FinishTextEdit(commit: true))
         {
@@ -853,7 +862,6 @@ public sealed class OverlayWindow : Window
 
         if (e.Key == Key.Enter)
         {
-            ClosePropertyPopup();
             _session.Complete();
             e.Handled = true;
         }
@@ -965,7 +973,6 @@ public sealed class OverlayWindow : Window
 
     private void CancelCapture()
     {
-        ClosePropertyPopup();
         if (IsMouseCaptured)
         {
             ReleaseMouseCapture();
@@ -998,6 +1005,7 @@ public sealed class OverlayWindow : Window
         _selectionVisual.Visibility = selection is null ? Visibility.Collapsed : Visibility.Visible;
         _sizeBadge.Visibility = Visibility.Collapsed;
         _toolbarContainer.Visibility = Visibility.Collapsed;
+        _contextPropertyBarContainer.Visibility = Visibility.Collapsed;
         var showResizeHandles = selection is not null && _session.Annotations.Items.Count == 0;
         foreach (var handle in _selectionHandles)
         {
@@ -1005,10 +1013,10 @@ public sealed class OverlayWindow : Window
         }
 
         UpdateToolButtons();
+        var contextPropertyState = UpdateContextPropertyBar();
         UpdateDimVisual(selection);
         if (selection is null)
         {
-            ClosePropertyPopup();
             return;
         }
 
@@ -1024,7 +1032,6 @@ public sealed class OverlayWindow : Window
             _session.Monitors);
         if (!isToolbarHost)
         {
-            ClosePropertyPopup();
             return;
         }
 
@@ -1041,13 +1048,29 @@ public sealed class OverlayWindow : Window
 
         _toolbarContainer.Visibility = Visibility.Visible;
         _toolbarContainer.Measure(new Size(double.PositiveInfinity, Resource<double>("Toolbar.Height")));
-        var toolbarPoint = OverlayLayout.PositionToolbar(
+        if (contextPropertyState.IsVisible)
+        {
+            _contextPropertyBarContainer.Visibility = Visibility.Visible;
+            _contextPropertyBarContainer.Measure(new Size(
+                double.PositiveInfinity,
+                Resource<double>("ContextBar.Height")));
+        }
+
+        var layout = OverlayLayout.PositionToolbarGroup(
             dip,
             _toolbarContainer.DesiredSize,
+            _contextPropertyBarContainer.DesiredSize,
+            contextPropertyState.IsVisible,
             new Size(Width, Height),
-            Resource<double>("Toolbar.Gap"));
-        Canvas.SetLeft(_toolbarContainer, toolbarPoint.X);
-        Canvas.SetTop(_toolbarContainer, toolbarPoint.Y);
+            Resource<double>("Toolbar.Gap"),
+            Resource<double>("ContextBar.Gap"));
+        Canvas.SetLeft(_toolbarContainer, layout.ToolbarPoint.X);
+        Canvas.SetTop(_toolbarContainer, layout.ToolbarPoint.Y);
+        if (contextPropertyState.IsVisible)
+        {
+            Canvas.SetLeft(_contextPropertyBarContainer, layout.PropertyBarPoint.X);
+            Canvas.SetTop(_contextPropertyBarContainer, layout.PropertyBarPoint.Y);
+        }
     }
 
     private void UpdateDimVisual(PhysicalRect? selection)
@@ -1109,29 +1132,6 @@ public sealed class OverlayWindow : Window
         if (_redoButton is not null)
         {
             _redoButton.IsEnabled = state.CanRedo;
-        }
-
-        if (_colorButton is not null)
-        {
-            _colorButton.Visibility = state.ShowColor
-                ? Visibility.Visible
-                : Visibility.Collapsed;
-            _lineWidthButton.Visibility = state.ShowLineWidth
-                ? Visibility.Visible
-                : Visibility.Collapsed;
-            _fontSizeButton.Visibility = state.ShowFontSize
-                ? Visibility.Visible
-                : Visibility.Collapsed;
-            var showProperties = state.ShowColor
-                || state.ShowLineWidth
-                || state.ShowFontSize
-                || state.ShowMosaicSize;
-            _propertyGroup.Visibility = showProperties
-                ? Visibility.Visible
-                : Visibility.Collapsed;
-            _afterPropertiesSeparator.Visibility = showProperties
-                ? Visibility.Visible
-                : Visibility.Collapsed;
         }
     }
 
@@ -1264,18 +1264,18 @@ public sealed class OverlayWindow : Window
         return _session.ContainsDesktopPoint(ToPhysical(dip));
     }
 
-    private bool IsEditorOrToolbarInput(object originalSource)
+    private bool IsUiInput(object originalSource)
     {
         if (originalSource is not DependencyObject source)
         {
             return false;
         }
 
-        return OverlayInputRouting.IsWithin(_toolbarContainer, source)
-            || _propertyPopup.Child is DependencyObject propertyContent
-                && OverlayInputRouting.IsWithin(propertyContent, source)
-            || _textEditor is not null
-                && OverlayInputRouting.IsWithin(_textEditor, source);
+        return OverlayInputRouting.IsUiInput(
+            source,
+            _toolbarContainer,
+            _contextPropertyBarContainer,
+            _textEditor);
     }
 
     private Point ToPhysical(Point dip)

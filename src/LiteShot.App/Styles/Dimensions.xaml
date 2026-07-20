@@ -14,6 +14,15 @@
     <CornerRadius x:Key="Toolbar.CornerRadius">7</CornerRadius>
     <CornerRadius x:Key="Toolbar.ButtonCornerRadius">5</CornerRadius>
 
+    <system:Double x:Key="ContextBar.Height">36</system:Double>
+    <system:Double x:Key="ContextBar.Gap">4</system:Double>
+    <system:Double x:Key="ContextBar.OptionHeight">28</system:Double>
+    <system:Double x:Key="ContextBar.OptionMinWidth">28</system:Double>
+    <Thickness x:Key="ContextBar.Padding">8,4</Thickness>
+    <Thickness x:Key="ContextBar.OptionMargin">1,0</Thickness>
+    <CornerRadius x:Key="ContextBar.CornerRadius">6</CornerRadius>
+    <CornerRadius x:Key="ContextBar.OptionCornerRadius">5</CornerRadius>
+
     <system:Double x:Key="Selection.CornerHandleSize">8</system:Double>
     <system:Double x:Key="Selection.EdgeHandleShort">6</system:Double>
     <system:Double x:Key="Selection.EdgeHandleLong">10</system:Double>

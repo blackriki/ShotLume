@@ -191,7 +191,7 @@ Run this section after every change to the capture overlay.
 15. Move a region containing annotations and confirm annotation coordinates remain fixed relative to the region.
 16. Click every toolbar control and confirm no selection or annotation is created underneath it.
 
-## Capture UI P0 Visual Regression
+## Capture UI Contextual Property Bar
 
 Run this section at 100%, 125%, 150%, and 200% display scaling.
 
@@ -199,16 +199,26 @@ Run this section at 100%, 125%, 150%, and 200% display scaling.
 2. Hover every icon and confirm its Chinese tooltip is readable and not clipped.
 3. Switch among select, rectangle, arrow, pen, text, and mosaic; confirm the active tool uses a restrained deep-blue surface and brighter icon without a bottom indicator.
 4. Confirm disabled delete, undo, and redo commands remain visible, do not react to hover, and become clearly enabled when their actions are available.
-5. Confirm the toolbar stays on one 44 DIP-high row with stable button sizes and group separators.
-6. Confirm color swatches stay on one row and only one property popover can be open.
-7. Confirm Save opens the PNG save dialog, Cancel exits capture, and Complete copies the result without changing the active drawing tool first.
-8. Confirm the size badge shows physical pixels in the form `1125 × 750 px` and remains inside the current display.
-9. Resize from all four edges and all four corners; confirm the visible handles and their larger invisible hit areas remain usable.
-10. Create selections near every display edge; confirm the toolbar chooses below, above, or inside placement without leaving the visible display.
-11. On mixed-DPI multi-monitor systems, confirm the toolbar is placed on the display containing the largest part of the selection.
-12. Confirm icons, tooltips, the size badge, and toolbar separators remain sharp and uncut at each tested scale.
-13. Open the line-width popover at each available width and confirm the current width uses the same restrained active treatment as the selected drawing tool, without an additional checkmark.
-14. Confirm the color command uses a recognizable droplet icon and does not resemble a prohibition sign.
+5. Confirm the main toolbar contains only tools, delete/undo/redo, save/cancel/complete, and remains one stable 44 DIP-high row.
+6. Select the rectangle, arrow, and pen tools; confirm a 36 DIP contextual property bar appears below with four real line previews and eight color swatches.
+7. Select the text tool; confirm the property bar shows font sizes 16, 20, 24, and 32 plus eight color swatches.
+8. Select mosaic; confirm the bar honestly shows the current fixed 12 px pixel block rather than a fake adjustable menu.
+9. Select the selection tool; confirm the contextual property bar hides without changing the main toolbar width.
+10. Change line width, color, and font size; confirm the selected option is immediately obvious, uses the same visual language as the active tool, and has no checkmark or bottom indicator.
+11. Confirm line-width previews reflect actual thickness, white retains a border, and every option has a Chinese tooltip and accessible name.
+12. Switch away from a drawing tool and back; confirm the current screenshot session restores the selected values.
+13. Click every property option and confirm it does not start drawing, create a new selection, clear annotations, or change the active tool.
+14. Use delete, undo, redo, and save; confirm the active tool and property bar remain unchanged.
+15. Double-click the main toolbar and property bar; confirm neither completes the screenshot. Double-click inside the selection and confirm it still completes.
+16. Press Esc and right-click while a property bar is visible; confirm either input immediately cancels the whole capture and right-click opens no context menu.
+17. Confirm Save opens the PNG save dialog, Cancel exits capture, and Complete copies the result without changing the active drawing tool first.
+18. Confirm the size badge still shows physical pixels in the form `1125 × 750 px` and remains inside the current display.
+19. Resize from all four edges and all four corners; confirm the visible handles and their larger invisible hit areas remain usable.
+20. Create selections near every display edge; confirm the main toolbar and property bar move below, above, or inside as one aligned group without leaving the display.
+21. On mixed-DPI multi-monitor systems, confirm both bars stay together on the display containing the largest part of the selection.
+22. Confirm icons, option previews, tooltips, the size badge, and separators remain sharp and uncut at each tested scale.
+23. Confirm rectangle/arrow live previews, continuous pen, Chinese text, real mosaic, clipping, delete/undo/redo, double-click completion, and direct Esc/right-click cancellation have not regressed.
+24. Open Settings and confirm the accepted P1 settings page has not changed or regressed.
 
 ## Settings UI P1 Acceptance
 

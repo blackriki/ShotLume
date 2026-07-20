@@ -85,13 +85,71 @@
         </Style.Triggers>
     </Style>
 
-    <Style
-        x:Key="ToolbarPopoverOptionStyle"
-        TargetType="{x:Type Button}"
-        BasedOn="{StaticResource ToolbarIconButtonStyle}">
+    <Style x:Key="ContextPropertyOptionStyle" TargetType="{x:Type Button}">
+        <Setter Property="Height" Value="{DynamicResource ContextBar.OptionHeight}" />
+        <Setter Property="MinWidth" Value="{DynamicResource ContextBar.OptionMinWidth}" />
+        <Setter Property="Margin" Value="{DynamicResource ContextBar.OptionMargin}" />
+        <Setter Property="Padding" Value="4,0" />
+        <Setter Property="Background" Value="Transparent" />
+        <Setter Property="BorderBrush" Value="Transparent" />
+        <Setter Property="BorderThickness" Value="1" />
+        <Setter Property="Foreground" Value="{DynamicResource Toolbar.Icon}" />
+        <Setter Property="Focusable" Value="False" />
         <Setter Property="FontFamily" Value="Segoe UI Variable, Microsoft YaHei UI, Segoe UI" />
         <Setter Property="FontSize" Value="12" />
         <Setter Property="FontWeight" Value="SemiBold" />
+        <Setter Property="FocusVisualStyle" Value="{x:Null}" />
+        <Setter Property="Template">
+            <Setter.Value>
+                <ControlTemplate TargetType="{x:Type Button}">
+                    <Border
+                        x:Name="Chrome"
+                        Background="{TemplateBinding Background}"
+                        BorderBrush="{TemplateBinding BorderBrush}"
+                        BorderThickness="{TemplateBinding BorderThickness}"
+                        CornerRadius="{DynamicResource ContextBar.OptionCornerRadius}"
+                        SnapsToDevicePixels="True">
+                        <ContentPresenter
+                            HorizontalAlignment="Center"
+                            VerticalAlignment="Center"
+                            RecognizesAccessKey="False" />
+                    </Border>
+                    <ControlTemplate.Triggers>
+                        <Trigger Property="IsMouseOver" Value="True">
+                            <Setter TargetName="Chrome" Property="Background" Value="{DynamicResource Toolbar.Hover}" />
+                        </Trigger>
+                        <Trigger Property="Tag" Value="Active">
+                            <Setter TargetName="Chrome" Property="Background" Value="{DynamicResource Toolbar.Active}" />
+                            <Setter Property="Foreground" Value="{DynamicResource Toolbar.ActiveIcon}" />
+                        </Trigger>
+                        <Trigger Property="IsPressed" Value="True">
+                            <Setter TargetName="Chrome" Property="Background" Value="{DynamicResource Toolbar.Pressed}" />
+                        </Trigger>
+                        <Trigger Property="IsEnabled" Value="False">
+                            <Setter TargetName="Chrome" Property="Background" Value="Transparent" />
+                            <Setter Property="Foreground" Value="{DynamicResource Toolbar.IconMuted}" />
+                        </Trigger>
+                    </ControlTemplate.Triggers>
+                </ControlTemplate>
+            </Setter.Value>
+        </Setter>
+    </Style>
+
+    <Style x:Key="ContextPropertyLabelStyle" TargetType="{x:Type TextBlock}">
+        <Setter Property="Margin" Value="2,0,4,0" />
+        <Setter Property="VerticalAlignment" Value="Center" />
+        <Setter Property="Foreground" Value="{DynamicResource Toolbar.IconMuted}" />
+        <Setter Property="FontFamily" Value="Segoe UI Variable, Microsoft YaHei UI, Segoe UI" />
+        <Setter Property="FontSize" Value="12" />
+    </Style>
+
+    <Style x:Key="ContextPropertySeparatorStyle" TargetType="{x:Type Border}">
+        <Setter Property="Width" Value="1" />
+        <Setter Property="Height" Value="18" />
+        <Setter Property="Margin" Value="5,0" />
+        <Setter Property="VerticalAlignment" Value="Center" />
+        <Setter Property="Background" Value="{DynamicResource Toolbar.Border}" />
+        <Setter Property="SnapsToDevicePixels" Value="True" />
     </Style>
 
     <Style x:Key="ToolbarSeparatorStyle" TargetType="{x:Type Border}">

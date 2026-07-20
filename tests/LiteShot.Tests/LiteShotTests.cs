@@ -1,6 +1,8 @@
 using System.IO;
+using System.Reflection;
 using System.Windows;
 using System.Windows.Controls;
+using System.Windows.Controls.Primitives;
 using System.Windows.Input;
 using System.Windows.Media;
 using System.Windows.Media.Imaging;
@@ -643,8 +645,8 @@ public sealed class ScreenshotSessionTests
 
     [DataTestMethod]
     [DataRow("Toolbar")]
-    [DataRow("PropertyPopup")]
-    public void DoubleClickOnToolbarOrPropertyPopupDoesNotComplete(string source)
+    [DataRow("ContextPropertyBar")]
+    public void DoubleClickOnToolbarOrContextPropertyBarDoesNotComplete(string source)
     {
         var session = CreateReadySession();
         var context = ValidDoubleClick() with { IsUiInput = true };
@@ -883,44 +885,152 @@ public sealed class ScreenshotSessionTests
 public sealed class CaptureUiTests
 {
     [TestMethod]
-    public void ToolbarStateTracksActiveToolAndAvailableProperties()
+    public void MainToolbarStateTracksOnlyToolAndCommandAvailability()
     {
         using var capture = CreateCapture();
         var session = CreateReadySession(capture);
 
         var initial = CaptureToolbarState.FromSession(session);
         Assert.AreEqual(AnnotationTool.Select, initial.ActiveTool);
-        Assert.IsFalse(initial.ShowColor);
-        Assert.IsFalse(initial.ShowLineWidth);
-        Assert.IsFalse(initial.ShowFontSize);
+        Assert.IsFalse(initial.CanDelete);
+        Assert.IsFalse(initial.CanUndo);
+        Assert.IsFalse(initial.CanRedo);
 
         session.Tool = AnnotationTool.Pen;
         var pen = CaptureToolbarState.FromSession(session);
         Assert.AreEqual(AnnotationTool.Pen, pen.ActiveTool);
-        Assert.IsTrue(pen.ShowColor);
-        Assert.IsTrue(pen.ShowLineWidth);
-        Assert.IsFalse(pen.ShowFontSize);
-
-        session.Tool = AnnotationTool.Text;
-        var text = CaptureToolbarState.FromSession(session);
-        Assert.IsTrue(text.ShowColor);
-        Assert.IsFalse(text.ShowLineWidth);
-        Assert.IsTrue(text.ShowFontSize);
-
-        session.Tool = AnnotationTool.Mosaic;
-        var mosaic = CaptureToolbarState.FromSession(session);
-        Assert.IsFalse(mosaic.ShowColor);
-        Assert.IsFalse(mosaic.ShowLineWidth);
-        Assert.IsFalse(mosaic.ShowFontSize);
-        Assert.IsFalse(mosaic.ShowMosaicSize);
     }
 
     [TestMethod]
-    public void LineWidthSelectionMatchesTheCurrentStyleValue()
+    public void SelectToolHidesTheContextPropertyBar()
     {
-        Assert.IsTrue(CaptureToolbarState.IsLineWidthSelected(3, 3));
-        Assert.IsTrue(CaptureToolbarState.IsLineWidthSelected(3, 3.005));
-        Assert.IsFalse(CaptureToolbarState.IsLineWidthSelected(3, 5));
+        using var capture = CreateCapture();
+        var session = CreateReadySession(capture);
+
+        var state = ContextPropertyBarState.FromSession(session);
+
+        Assert.IsFalse(state.IsVisible);
+        Assert.IsFalse(state.ShowLineWidth);
+        Assert.IsFalse(state.ShowColor);
+        Assert.IsFalse(state.ShowFontSize);
+        Assert.IsFalse(state.ShowFixedMosaicBlockSize);
+    }
+
+    [DataTestMethod]
+    [DataRow(AnnotationTool.Rectangle)]
+    [DataRow(AnnotationTool.Arrow)]
+    [DataRow(AnnotationTool.Pen)]
+    public void StrokeToolsShowLineWidthAndColor(AnnotationTool tool)
+    {
+        using var capture = CreateCapture();
+        var session = CreateReadySession(capture);
+        session.Tool = tool;
+
+        var state = ContextPropertyBarState.FromSession(session);
+
+        Assert.IsTrue(state.IsVisible);
+        Assert.IsTrue(state.ShowLineWidth);
+        Assert.IsTrue(state.ShowColor);
+        Assert.IsFalse(state.ShowFontSize);
+        Assert.IsFalse(state.ShowFixedMosaicBlockSize);
+    }
+
+    [TestMethod]
+    public void TextToolShowsFontSizeAndColor()
+    {
+        using var capture = CreateCapture();
+        var session = CreateReadySession(capture);
+        session.Tool = AnnotationTool.Text;
+
+        var state = ContextPropertyBarState.FromSession(session);
+
+        Assert.IsTrue(state.IsVisible);
+        Assert.IsFalse(state.ShowLineWidth);
+        Assert.IsTrue(state.ShowColor);
+        Assert.IsTrue(state.ShowFontSize);
+        Assert.IsFalse(state.ShowFixedMosaicBlockSize);
+    }
+
+    [TestMethod]
+    public void MosaicShowsOnlyTheFixedRendererBlockSize()
+    {
+        using var capture = CreateCapture();
+        var session = CreateReadySession(capture);
+        session.Tool = AnnotationTool.Mosaic;
+
+        var state = ContextPropertyBarState.FromSession(session);
+
+        Assert.IsTrue(state.IsVisible);
+        Assert.IsFalse(state.ShowLineWidth);
+        Assert.IsFalse(state.ShowColor);
+        Assert.IsFalse(state.ShowFontSize);
+        Assert.IsTrue(state.ShowFixedMosaicBlockSize);
+        Assert.AreEqual(AnnotationRenderer.MosaicBlockSize, state.MosaicBlockSize);
+        Assert.IsFalse(ContextPropertyCommandRouter.SetLineWidth(session, 8));
+        Assert.IsFalse(ContextPropertyCommandRouter.SetFontSize(session, 32));
+        Assert.AreEqual(AnnotationTool.Mosaic, session.Tool);
+    }
+
+    [TestMethod]
+    public void SwitchingBackToAToolRestoresTheCurrentSessionStyle()
+    {
+        using var capture = CreateCapture();
+        var session = CreateReadySession(capture);
+        var blue = Color.FromRgb(22, 119, 255);
+        session.Tool = AnnotationTool.Pen;
+        Assert.IsTrue(ContextPropertyCommandRouter.SetLineWidth(session, 8));
+        Assert.IsTrue(ContextPropertyCommandRouter.SetColor(session, blue));
+
+        session.Tool = AnnotationTool.Text;
+        Assert.IsTrue(ContextPropertyCommandRouter.SetFontSize(session, 32));
+        session.Tool = AnnotationTool.Pen;
+
+        var restored = ContextPropertyBarState.FromSession(session);
+        Assert.IsTrue(restored.IsLineWidthSelected(8));
+        Assert.IsTrue(restored.IsColorSelected(blue));
+        Assert.AreEqual(32, session.Style.FontSize);
+    }
+
+    [TestMethod]
+    public void PropertySelectionMatchesTheCurrentStyleValues()
+    {
+        using var capture = CreateCapture();
+        var session = CreateReadySession(capture);
+        session.Tool = AnnotationTool.Text;
+        session.Style.Color = Colors.Purple;
+        session.Style.LineWidth = 3.005;
+        session.Style.FontSize = 24;
+
+        var state = ContextPropertyBarState.FromSession(session);
+
+        Assert.IsTrue(state.IsLineWidthSelected(3));
+        Assert.IsFalse(state.IsLineWidthSelected(5));
+        Assert.IsTrue(state.IsFontSizeSelected(24));
+        Assert.IsFalse(state.IsFontSizeSelected(20));
+        Assert.IsTrue(state.IsColorSelected(Colors.Purple));
+    }
+
+    [TestMethod]
+    public void PropertyCommandsDoNotChangeToolSelectionOrInteractionState()
+    {
+        using var capture = CreateCapture();
+        var session = CreateReadySession(capture);
+        session.Tool = AnnotationTool.Pen;
+        var expectedState = session.State;
+
+        Assert.IsTrue(ContextPropertyCommandRouter.SetLineWidth(session, 5));
+        Assert.IsTrue(ContextPropertyCommandRouter.SetColor(session, Colors.Green));
+
+        Assert.AreEqual(AnnotationTool.Pen, session.Tool);
+        Assert.AreEqual(expectedState, session.State);
+        Assert.AreEqual(0, session.Annotations.Items.Count);
+        Assert.IsNotNull(session.Selection);
+
+        session.Tool = AnnotationTool.Text;
+        expectedState = session.State;
+        Assert.IsTrue(ContextPropertyCommandRouter.SetFontSize(session, 20));
+        Assert.AreEqual(AnnotationTool.Text, session.Tool);
+        Assert.AreEqual(expectedState, session.State);
     }
 
     [TestMethod]
@@ -939,9 +1049,14 @@ public sealed class CaptureUiTests
                         UriKind.Relative)
                 });
                 var geometry = (Geometry)application.FindResource("Icon.Color");
+                var toolbarHover = (SolidColorBrush)application.FindResource("Toolbar.Hover");
+                var toolbarActive = (SolidColorBrush)application.FindResource("Toolbar.Active");
+                var contextStyle = (Style)application.FindResource("ContextPropertyOptionStyle");
 
                 Assert.IsTrue(geometry.Bounds.Height > geometry.Bounds.Width);
                 Assert.IsTrue(geometry.Bounds.Top < 4);
+                Assert.AreNotEqual(toolbarHover.Color, toolbarActive.Color);
+                Assert.IsTrue(contextStyle.Setters.Count > 0);
 
                 var settings = AppSettings.Default;
                 settings.HotKey.Shift = true;
@@ -1040,18 +1155,21 @@ public sealed class CaptureUiTests
             session,
             static () => { });
         Assert.AreEqual(AnnotationTool.Pen, session.Tool);
+        Assert.IsTrue(ContextPropertyBarState.FromSession(session).IsVisible);
 
         CaptureToolbarCommandRouter.Execute(
             CaptureToolbarCommand.Undo,
             session,
             static () => { });
         Assert.AreEqual(AnnotationTool.Pen, session.Tool);
+        Assert.IsTrue(ContextPropertyBarState.FromSession(session).IsVisible);
 
         CaptureToolbarCommandRouter.Execute(
             CaptureToolbarCommand.Redo,
             session,
             static () => { });
         Assert.AreEqual(AnnotationTool.Pen, session.Tool);
+        Assert.IsTrue(ContextPropertyBarState.FromSession(session).IsVisible);
     }
 
     [TestMethod]
@@ -1088,25 +1206,73 @@ public sealed class CaptureUiTests
     }
 
     [TestMethod]
-    public void ToolbarPositionStaysWithinTheViewport()
+    public void ToolbarGroupPositionStaysWithinTheViewport()
     {
-        var viewport = new Size(400, 300);
-        var toolbar = new Size(280, 44);
+        var viewport = new Size(800, 600);
+        var toolbar = new Size(446, 44);
+        var propertyBar = new Size(432, 36);
         var selections = new[]
         {
-            new Rect(350, 20, 40, 80),
-            new Rect(120, 250, 120, 40),
-            new Rect(10, 0, 300, 300)
+            new Rect(750, 20, 40, 80),
+            new Rect(120, 550, 120, 40),
+            new Rect(10, 0, 700, 600)
         };
 
         foreach (var selection in selections)
         {
-            var point = OverlayLayout.PositionToolbar(selection, toolbar, viewport, 8);
-            Assert.IsTrue(point.X >= 0);
-            Assert.IsTrue(point.Y >= 0);
-            Assert.IsTrue(point.X + toolbar.Width <= viewport.Width);
-            Assert.IsTrue(point.Y + toolbar.Height <= viewport.Height);
+            var layout = OverlayLayout.PositionToolbarGroup(
+                selection,
+                toolbar,
+                propertyBar,
+                showPropertyBar: true,
+                viewport,
+                selectionGap: 8,
+                propertyGap: 4);
+            Assert.IsTrue(layout.ToolbarPoint.X >= 0);
+            Assert.IsTrue(layout.ToolbarPoint.Y >= 0);
+            Assert.AreEqual(layout.ToolbarPoint.X, layout.PropertyBarPoint.X);
+            Assert.AreEqual(
+                layout.ToolbarPoint.Y + toolbar.Height + 4,
+                layout.PropertyBarPoint.Y);
+            Assert.IsTrue(layout.ToolbarPoint.X + layout.CombinedSize.Width <= viewport.Width);
+            Assert.IsTrue(layout.ToolbarPoint.Y + layout.CombinedSize.Height <= viewport.Height);
         }
+    }
+
+    [TestMethod]
+    public void ToolbarGroupMovesTogetherAboveWhenBelowDoesNotFit()
+    {
+        var selection = new Rect(120, 480, 300, 80);
+        var toolbar = new Size(446, 44);
+        var propertyBar = new Size(432, 36);
+
+        var layout = OverlayLayout.PositionToolbarGroup(
+            selection,
+            toolbar,
+            propertyBar,
+            showPropertyBar: true,
+            new Size(800, 600),
+            selectionGap: 8,
+            propertyGap: 4);
+
+        Assert.IsTrue(layout.ToolbarPoint.Y + layout.CombinedSize.Height < selection.Top);
+        Assert.AreEqual(layout.ToolbarPoint.X, layout.PropertyBarPoint.X);
+        Assert.AreEqual(layout.ToolbarPoint.Y + 48, layout.PropertyBarPoint.Y);
+    }
+
+    [TestMethod]
+    public void HiddenPropertyBarDoesNotReserveVerticalSpace()
+    {
+        var layout = OverlayLayout.PositionToolbarGroup(
+            new Rect(100, 100, 200, 100),
+            new Size(446, 44),
+            new Size(432, 36),
+            showPropertyBar: false,
+            new Size(800, 600),
+            selectionGap: 8,
+            propertyGap: 4);
+
+        Assert.AreEqual(44, layout.CombinedSize.Height);
     }
 
     [TestMethod]
@@ -1165,6 +1331,42 @@ public sealed class CaptureUiTests
             Assert.IsTrue(OverlayInputRouting.IsWithin(toolbar, button));
             Assert.IsFalse(OverlayInputRouting.IsWithin(toolbar, outside));
         });
+    }
+
+    [TestMethod]
+    public void ContextPropertyBarInputIsHandledBeforeCanvasInput()
+    {
+        StaTest.Run(() =>
+        {
+            var toolbar = new Grid();
+            var propertyBar = new Grid();
+            var option = new Button();
+            var outside = new Border();
+            propertyBar.Children.Add(option);
+            var eventArgs = new RoutedEventArgs(Button.ClickEvent);
+
+            Assert.IsTrue(OverlayInputRouting.IsUiInput(option, toolbar, propertyBar));
+            Assert.IsTrue(OverlayInputRouting.TryHandleUiInput(
+                eventArgs,
+                option,
+                toolbar,
+                propertyBar));
+            Assert.IsTrue(eventArgs.Handled);
+            Assert.IsFalse(OverlayInputRouting.IsUiInput(outside, toolbar, propertyBar));
+        });
+    }
+
+    [TestMethod]
+    public void OverlayNoLongerContainsALegacyPropertyPopupPath()
+    {
+        var fields = typeof(OverlayWindow).GetFields(
+            BindingFlags.Instance | BindingFlags.NonPublic);
+        var methods = typeof(OverlayWindow).GetMethods(
+            BindingFlags.Instance | BindingFlags.NonPublic);
+
+        Assert.IsFalse(fields.Any(field => typeof(Popup).IsAssignableFrom(field.FieldType)));
+        Assert.IsFalse(methods.Any(method =>
+            method.Name.Contains("PropertyPopup", StringComparison.Ordinal)));
     }
 
     private static CapturedScreen CreateCapture()

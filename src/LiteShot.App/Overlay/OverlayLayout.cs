@@ -6,29 +6,45 @@ namespace LiteShot.App.Overlay;
 
 internal static class OverlayLayout
 {
-    public static Point PositionToolbar(
+    public static ToolbarGroupLayout PositionToolbarGroup(
         Rect selection,
         Size toolbar,
+        Size propertyBar,
+        bool showPropertyBar,
         Size viewport,
-        double gap)
+        double selectionGap,
+        double propertyGap)
     {
-        var maxX = Math.Max(0, viewport.Width - toolbar.Width);
-        var maxY = Math.Max(0, viewport.Height - toolbar.Height);
+        var combinedWidth = showPropertyBar
+            ? Math.Max(toolbar.Width, propertyBar.Width)
+            : toolbar.Width;
+        var combinedHeight = toolbar.Height
+            + (showPropertyBar ? propertyGap + propertyBar.Height : 0);
+        var maxX = Math.Max(0, viewport.Width - combinedWidth);
+        var maxY = Math.Max(0, viewport.Height - combinedHeight);
         var x = Math.Clamp(selection.Left, 0, maxX);
-        var below = selection.Bottom + gap;
-        if (below + toolbar.Height <= viewport.Height)
+        var below = selection.Bottom + selectionGap;
+        double y;
+        if (below + combinedHeight <= viewport.Height)
         {
-            return new Point(x, Math.Clamp(below, 0, maxY));
+            y = below;
+        }
+        else
+        {
+            var above = selection.Top - selectionGap - combinedHeight;
+            y = above >= 0
+                ? above
+                : selection.Bottom - selectionGap - combinedHeight;
         }
 
-        var above = selection.Top - gap - toolbar.Height;
-        if (above >= 0)
-        {
-            return new Point(x, Math.Clamp(above, 0, maxY));
-        }
-
-        var inside = selection.Bottom - gap - toolbar.Height;
-        return new Point(x, Math.Clamp(inside, 0, maxY));
+        var toolbarPoint = new Point(x, Math.Clamp(y, 0, maxY));
+        var propertyBarPoint = new Point(
+            x,
+            toolbarPoint.Y + toolbar.Height + propertyGap);
+        return new ToolbarGroupLayout(
+            toolbarPoint,
+            propertyBarPoint,
+            new Size(combinedWidth, combinedHeight));
     }
 
     public static Point PositionSizeBadge(
@@ -68,3 +84,8 @@ internal static class OverlayLayout
         return current == host;
     }
 }
+
+internal readonly record struct ToolbarGroupLayout(
+    Point ToolbarPoint,
+    Point PropertyBarPoint,
+    Size CombinedSize);
