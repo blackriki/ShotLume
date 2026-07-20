@@ -913,7 +913,6 @@ public sealed class CaptureUiTests
         Assert.IsFalse(state.ShowLineWidth);
         Assert.IsFalse(state.ShowColor);
         Assert.IsFalse(state.ShowFontSize);
-        Assert.IsFalse(state.ShowFixedMosaicBlockSize);
     }
 
     [DataTestMethod]
@@ -932,7 +931,6 @@ public sealed class CaptureUiTests
         Assert.IsTrue(state.ShowLineWidth);
         Assert.IsTrue(state.ShowColor);
         Assert.IsFalse(state.ShowFontSize);
-        Assert.IsFalse(state.ShowFixedMosaicBlockSize);
     }
 
     [TestMethod]
@@ -948,11 +946,10 @@ public sealed class CaptureUiTests
         Assert.IsFalse(state.ShowLineWidth);
         Assert.IsTrue(state.ShowColor);
         Assert.IsTrue(state.ShowFontSize);
-        Assert.IsFalse(state.ShowFixedMosaicBlockSize);
     }
 
     [TestMethod]
-    public void MosaicShowsOnlyTheFixedRendererBlockSize()
+    public void MosaicHidesTheContextBarBecauseItsRendererParametersAreFixed()
     {
         using var capture = CreateCapture();
         var session = CreateReadySession(capture);
@@ -960,15 +957,18 @@ public sealed class CaptureUiTests
 
         var state = ContextPropertyBarState.FromSession(session);
 
-        Assert.IsTrue(state.IsVisible);
+        Assert.IsFalse(state.IsVisible);
         Assert.IsFalse(state.ShowLineWidth);
         Assert.IsFalse(state.ShowColor);
         Assert.IsFalse(state.ShowFontSize);
-        Assert.IsTrue(state.ShowFixedMosaicBlockSize);
-        Assert.AreEqual(AnnotationRenderer.MosaicBlockSize, state.MosaicBlockSize);
         Assert.IsFalse(ContextPropertyCommandRouter.SetLineWidth(session, 8));
         Assert.IsFalse(ContextPropertyCommandRouter.SetFontSize(session, 32));
         Assert.AreEqual(AnnotationTool.Mosaic, session.Tool);
+        Assert.IsFalse(typeof(ContextPropertyBarState).GetProperties().Any(property =>
+            property.Name.Contains("Mosaic", StringComparison.Ordinal)));
+        Assert.IsFalse(typeof(OverlayWindow).GetMethods(
+                BindingFlags.Instance | BindingFlags.NonPublic)
+            .Any(method => method.Name.Contains("FixedMosaic", StringComparison.Ordinal)));
     }
 
     [TestMethod]
@@ -1049,12 +1049,18 @@ public sealed class CaptureUiTests
                         UriKind.Relative)
                 });
                 var geometry = (Geometry)application.FindResource("Icon.Color");
+                var mosaicGeometry = (GeometryGroup)application.FindResource("Icon.Mosaic");
                 var toolbarHover = (SolidColorBrush)application.FindResource("Toolbar.Hover");
                 var toolbarActive = (SolidColorBrush)application.FindResource("Toolbar.Active");
                 var contextStyle = (Style)application.FindResource("ContextPropertyOptionStyle");
 
                 Assert.IsTrue(geometry.Bounds.Height > geometry.Bounds.Width);
                 Assert.IsTrue(geometry.Bounds.Top < 4);
+                Assert.AreEqual(6, mosaicGeometry.Children.Count);
+                Assert.IsTrue(mosaicGeometry.Children
+                    .Cast<RectangleGeometry>()
+                    .Select(child => child.Rect.Width)
+                    .SequenceEqual([2.6, 3.4, 4.4, 3.2, 4.2, 4.8]));
                 Assert.AreNotEqual(toolbarHover.Color, toolbarActive.Color);
                 Assert.IsTrue(contextStyle.Setters.Count > 0);
 
@@ -1209,8 +1215,7 @@ public sealed class CaptureUiTests
     public void ToolbarGroupPositionStaysWithinTheViewport()
     {
         var viewport = new Size(800, 600);
-        var toolbar = new Size(446, 44);
-        var propertyBar = new Size(432, 36);
+        var propertyBar = new Size(432, 41);
         var selections = new[]
         {
             new Rect(750, 20, 40, 80),
@@ -1220,40 +1225,124 @@ public sealed class CaptureUiTests
 
         foreach (var selection in selections)
         {
-            var layout = OverlayLayout.PositionToolbarGroup(
+            var layout = PositionToolbarGroup(
                 selection,
-                toolbar,
                 propertyBar,
+                AnnotationTool.Rectangle,
                 showPropertyBar: true,
-                viewport,
-                selectionGap: 8,
-                propertyGap: 4);
+                viewport);
             Assert.IsTrue(layout.ToolbarPoint.X >= 0);
             Assert.IsTrue(layout.ToolbarPoint.Y >= 0);
             Assert.AreEqual(layout.ToolbarPoint.X, layout.PropertyBarPoint.X);
             Assert.AreEqual(
-                layout.ToolbarPoint.Y + toolbar.Height + 4,
+                layout.ToolbarPoint.Y + 44 + 4,
                 layout.PropertyBarPoint.Y);
-            Assert.IsTrue(layout.ToolbarPoint.X + layout.CombinedSize.Width <= viewport.Width);
-            Assert.IsTrue(layout.ToolbarPoint.Y + layout.CombinedSize.Height <= viewport.Height);
+            Assert.IsTrue(layout.CombinedPoint.X >= 0);
+            Assert.IsTrue(layout.CombinedPoint.Y >= 0);
+            Assert.IsTrue(layout.CombinedPoint.X + layout.CombinedSize.Width <= viewport.Width);
+            Assert.IsTrue(layout.CombinedPoint.Y + layout.CombinedSize.Height <= viewport.Height);
+            Assert.IsTrue(layout.PropertyPointerLeft >= 10);
+            Assert.IsTrue(layout.PropertyPointerLeft + 8 + 10 <= propertyBar.Width);
         }
+    }
+
+    [DataTestMethod]
+    [DataRow(AnnotationTool.Rectangle)]
+    [DataRow(AnnotationTool.Arrow)]
+    [DataRow(AnnotationTool.Pen)]
+    [DataRow(AnnotationTool.Text)]
+    public void ContextPointerTargetsTheActiveTool(AnnotationTool tool)
+    {
+        var propertyBar = new Size(432, 41);
+        var layout = PositionToolbarGroup(
+            new Rect(120, 100, 400, 250),
+            propertyBar,
+            tool,
+            showPropertyBar: true,
+            new Size(800, 600));
+        var expectedCenter = layout.ToolbarPoint.X + ToolButtonCenterOffset(tool);
+        var pointerCenter = layout.PropertyBarPoint.X
+            + layout.PropertyPointerLeft
+            + 4;
+
+        Assert.AreEqual(expectedCenter, pointerCenter, 0.001);
+    }
+
+    [TestMethod]
+    public void SwitchingToolsMovesTheContextPointerWithTheActiveButton()
+    {
+        var selection = new Rect(120, 100, 400, 250);
+        var propertyBar = new Size(432, 41);
+        var rectangle = PositionToolbarGroup(
+            selection,
+            propertyBar,
+            AnnotationTool.Rectangle,
+            showPropertyBar: true,
+            new Size(800, 600));
+        var text = PositionToolbarGroup(
+            selection,
+            propertyBar,
+            AnnotationTool.Text,
+            showPropertyBar: true,
+            new Size(800, 600));
+
+        var rectanglePointer = rectangle.PropertyBarPoint.X + rectangle.PropertyPointerLeft;
+        var textPointer = text.PropertyBarPoint.X + text.PropertyPointerLeft;
+        Assert.AreEqual(102, textPointer - rectanglePointer, 0.001);
+    }
+
+    [DataTestMethod]
+    [DataRow(-200d)]
+    [DataRow(760d)]
+    public void ClampedContextPointerStaysAlignedAndInsideSafeInsets(double selectionLeft)
+    {
+        var viewport = new Size(800, 600);
+        var propertyBar = new Size(432, 41);
+        var layout = PositionToolbarGroup(
+            new Rect(selectionLeft, 100, 100, 180),
+            propertyBar,
+            AnnotationTool.Text,
+            showPropertyBar: true,
+            viewport);
+        var pointerCenter = layout.PropertyBarPoint.X + layout.PropertyPointerLeft + 4;
+        var activeToolCenter = layout.ToolbarPoint.X + ToolButtonCenterOffset(AnnotationTool.Text);
+
+        Assert.AreEqual(activeToolCenter, pointerCenter, 0.001);
+        Assert.IsTrue(layout.PropertyPointerLeft >= 10);
+        Assert.IsTrue(layout.PropertyPointerLeft + 8 + 10 <= propertyBar.Width);
+        Assert.IsTrue(layout.CombinedPoint.X >= 0);
+        Assert.IsTrue(layout.CombinedPoint.X + layout.CombinedSize.Width <= viewport.Width);
+    }
+
+    [TestMethod]
+    public void NarrowContextBarCentersOnTheActiveTool()
+    {
+        var propertyBar = new Size(180, 41);
+        var layout = PositionToolbarGroup(
+            new Rect(120, 100, 400, 250),
+            propertyBar,
+            AnnotationTool.Pen,
+            showPropertyBar: true,
+            new Size(800, 600));
+
+        Assert.AreEqual(
+            layout.ToolbarPoint.X + ToolButtonCenterOffset(AnnotationTool.Pen),
+            layout.PropertyBarPoint.X + (propertyBar.Width / 2),
+            0.001);
     }
 
     [TestMethod]
     public void ToolbarGroupMovesTogetherAboveWhenBelowDoesNotFit()
     {
         var selection = new Rect(120, 480, 300, 80);
-        var toolbar = new Size(446, 44);
-        var propertyBar = new Size(432, 36);
+        var propertyBar = new Size(432, 41);
 
-        var layout = OverlayLayout.PositionToolbarGroup(
+        var layout = PositionToolbarGroup(
             selection,
-            toolbar,
             propertyBar,
+            AnnotationTool.Rectangle,
             showPropertyBar: true,
-            new Size(800, 600),
-            selectionGap: 8,
-            propertyGap: 4);
+            new Size(800, 600));
 
         Assert.IsTrue(layout.ToolbarPoint.Y + layout.CombinedSize.Height < selection.Top);
         Assert.AreEqual(layout.ToolbarPoint.X, layout.PropertyBarPoint.X);
@@ -1263,16 +1352,15 @@ public sealed class CaptureUiTests
     [TestMethod]
     public void HiddenPropertyBarDoesNotReserveVerticalSpace()
     {
-        var layout = OverlayLayout.PositionToolbarGroup(
+        var layout = PositionToolbarGroup(
             new Rect(100, 100, 200, 100),
-            new Size(446, 44),
-            new Size(432, 36),
+            new Size(432, 41),
+            AnnotationTool.Select,
             showPropertyBar: false,
-            new Size(800, 600),
-            selectionGap: 8,
-            propertyGap: 4);
+            new Size(800, 600));
 
         Assert.AreEqual(44, layout.CombinedSize.Height);
+        Assert.AreEqual(0, layout.PropertyPointerLeft);
     }
 
     [TestMethod]
@@ -1367,6 +1455,36 @@ public sealed class CaptureUiTests
         Assert.IsFalse(fields.Any(field => typeof(Popup).IsAssignableFrom(field.FieldType)));
         Assert.IsFalse(methods.Any(method =>
             method.Name.Contains("PropertyPopup", StringComparison.Ordinal)));
+    }
+
+    private static ToolbarGroupLayout PositionToolbarGroup(
+        Rect selection,
+        Size propertyBar,
+        AnnotationTool tool,
+        bool showPropertyBar,
+        Size viewport)
+    {
+        return OverlayLayout.PositionToolbarGroup(
+            selection,
+            new Size(446, 44),
+            propertyBar,
+            showPropertyBar,
+            ToolButtonCenterOffset(tool),
+            viewport,
+            selectionGap: 8,
+            propertyGap: 4,
+            pointerWidth: 8,
+            pointerSafeInset: 10);
+    }
+
+    private static double ToolButtonCenterOffset(AnnotationTool tool)
+    {
+        return OverlayLayout.ToolButtonCenterOffset(
+            tool,
+            toolbarBorderThickness: 1,
+            toolbarPadding: new Thickness(6, 0, 6, 0),
+            buttonSize: 32,
+            buttonMargin: new Thickness(1, 0, 1, 0));
     }
 
     private static CapturedScreen CreateCapture()

@@ -44,6 +44,10 @@ public sealed class OverlayWindow : Window
     private readonly Border _toolbarContainer = new();
     private readonly StackPanel _contextPropertyBar = new() { Orientation = Orientation.Horizontal };
     private readonly Border _contextPropertyBarContainer = new();
+    private readonly Grid _contextPropertyBarHost = new() { Background = Brushes.Transparent };
+    private readonly Canvas _contextPointerCanvas = new() { IsHitTestVisible = false };
+    private readonly Polygon _contextPointerFill = new() { IsHitTestVisible = false };
+    private readonly Polyline _contextPointerStroke = new() { IsHitTestVisible = false };
 #if DEBUG
     private readonly TextBlock _debugText = new()
     {
@@ -116,8 +120,8 @@ public sealed class OverlayWindow : Window
         BuildToolbar();
         _canvas.Children.Add(_toolbarContainer);
         _toolbarContainer.Visibility = Visibility.Collapsed;
-        _canvas.Children.Add(_contextPropertyBarContainer);
-        _contextPropertyBarContainer.Visibility = Visibility.Collapsed;
+        _canvas.Children.Add(_contextPropertyBarHost);
+        _contextPropertyBarHost.Visibility = Visibility.Collapsed;
 #if DEBUG
         if (interactionDebugEnabled)
         {
@@ -175,7 +179,16 @@ public sealed class OverlayWindow : Window
         _toolbarContainer.Child = _toolbar;
         _toolbarContainer.SnapsToDevicePixels = true;
 
-        _contextPropertyBarContainer.Height = Resource<double>("ContextBar.Height");
+        var contextBarHeight = Resource<double>("ContextBar.Height");
+        var pointerWidth = Resource<double>("ContextBar.PointerWidth");
+        var pointerHeight = Resource<double>("ContextBar.PointerHeight");
+        _contextPropertyBarHost.Height = contextBarHeight + pointerHeight;
+        _contextPropertyBarHost.Children.Add(_contextPropertyBarContainer);
+        _contextPropertyBarHost.Children.Add(_contextPointerCanvas);
+        _contextPropertyBarHost.MouseDown += (_, e) => e.Handled = true;
+
+        _contextPropertyBarContainer.Height = contextBarHeight;
+        _contextPropertyBarContainer.Margin = new Thickness(0, pointerHeight, 0, 0);
         _contextPropertyBarContainer.Padding = Resource<Thickness>("ContextBar.Padding");
         _contextPropertyBarContainer.Background = Resource<Brush>("Toolbar.ContextSurface");
         _contextPropertyBarContainer.BorderBrush = Resource<Brush>("Toolbar.Border");
@@ -183,7 +196,25 @@ public sealed class OverlayWindow : Window
         _contextPropertyBarContainer.CornerRadius = Resource<CornerRadius>("ContextBar.CornerRadius");
         _contextPropertyBarContainer.Child = _contextPropertyBar;
         _contextPropertyBarContainer.SnapsToDevicePixels = true;
-        _contextPropertyBarContainer.MouseDown += (_, e) => e.Handled = true;
+
+        _contextPointerFill.Points =
+        [
+            new Point(0, pointerHeight + 1),
+            new Point(pointerWidth / 2, 0),
+            new Point(pointerWidth, pointerHeight + 1)
+        ];
+        _contextPointerFill.Fill = Resource<Brush>("Toolbar.ContextSurface");
+        _contextPointerStroke.Points =
+        [
+            new Point(0, pointerHeight),
+            new Point(pointerWidth / 2, 0),
+            new Point(pointerWidth, pointerHeight)
+        ];
+        _contextPointerStroke.Stroke = Resource<Brush>("Toolbar.Border");
+        _contextPointerStroke.StrokeThickness = 1;
+        _contextPointerStroke.StrokeLineJoin = PenLineJoin.Round;
+        _contextPointerCanvas.Children.Add(_contextPointerFill);
+        _contextPointerCanvas.Children.Add(_contextPointerStroke);
     }
 
     private void AddScreenshotImage()
@@ -389,12 +420,6 @@ public sealed class OverlayWindow : Window
             AddColorOptions(state);
         }
 
-        if (state.ShowFixedMosaicBlockSize)
-        {
-            AddContextLabel("\u50CF\u7D20\u5757");
-            AddFixedMosaicBlockSize(state.MosaicBlockSize);
-        }
-
         _renderedContextPropertyState = state;
         return state;
     }
@@ -478,50 +503,6 @@ public sealed class OverlayWindow : Window
         }
     }
 
-    private void AddFixedMosaicBlockSize(int blockSize)
-    {
-        var pixels = new StackPanel
-        {
-            Orientation = Orientation.Horizontal,
-            VerticalAlignment = VerticalAlignment.Center
-        };
-        foreach (var size in new[] { 4d, 6d, 8d })
-        {
-            pixels.Children.Add(new Rectangle
-            {
-                Width = size,
-                Height = size,
-                Margin = new Thickness(1, 0, 1, 0),
-                Fill = Resource<Brush>("Toolbar.ActiveIcon"),
-                RadiusX = 1,
-                RadiusY = 1,
-                VerticalAlignment = VerticalAlignment.Center
-            });
-        }
-
-        pixels.Children.Add(new TextBlock
-        {
-            Text = $"{blockSize} px \u56FA\u5B9A",
-            Margin = new Thickness(5, 0, 2, 0),
-            Foreground = Resource<Brush>("Toolbar.Icon"),
-            FontSize = 12,
-            VerticalAlignment = VerticalAlignment.Center
-        });
-        var container = new Border
-        {
-            Height = Resource<double>("ContextBar.OptionHeight"),
-            Padding = new Thickness(5, 0, 5, 0),
-            CornerRadius = Resource<CornerRadius>("ContextBar.OptionCornerRadius"),
-            Background = Resource<Brush>("Toolbar.Active"),
-            Child = pixels,
-            ToolTip = $"\u5F53\u524D\u9A6C\u8D5B\u514B\u50CF\u7D20\u5757 {blockSize} px\uFF08\u56FA\u5B9A\uFF09"
-        };
-        AutomationProperties.SetName(
-            container,
-            $"\u9A6C\u8D5B\u514B\u50CF\u7D20\u5757 {blockSize} px\uFF0C\u56FA\u5B9A");
-        _contextPropertyBar.Children.Add(container);
-    }
-
     private Button CreateContextOptionButton(
         UIElement content,
         string accessibleName,
@@ -600,7 +581,7 @@ public sealed class OverlayWindow : Window
                 e,
                 source,
                 _toolbarContainer,
-                _contextPropertyBarContainer,
+                _contextPropertyBarHost,
                 _textEditor))
         {
             return;
@@ -1005,7 +986,7 @@ public sealed class OverlayWindow : Window
         _selectionVisual.Visibility = selection is null ? Visibility.Collapsed : Visibility.Visible;
         _sizeBadge.Visibility = Visibility.Collapsed;
         _toolbarContainer.Visibility = Visibility.Collapsed;
-        _contextPropertyBarContainer.Visibility = Visibility.Collapsed;
+        _contextPropertyBarHost.Visibility = Visibility.Collapsed;
         var showResizeHandles = selection is not null && _session.Annotations.Items.Count == 0;
         foreach (var handle in _selectionHandles)
         {
@@ -1050,26 +1031,38 @@ public sealed class OverlayWindow : Window
         _toolbarContainer.Measure(new Size(double.PositiveInfinity, Resource<double>("Toolbar.Height")));
         if (contextPropertyState.IsVisible)
         {
-            _contextPropertyBarContainer.Visibility = Visibility.Visible;
-            _contextPropertyBarContainer.Measure(new Size(
+            _contextPropertyBarHost.Visibility = Visibility.Visible;
+            _contextPropertyBarHost.Measure(new Size(
                 double.PositiveInfinity,
-                Resource<double>("ContextBar.Height")));
+                Resource<double>("ContextBar.Height")
+                    + Resource<double>("ContextBar.PointerHeight")));
         }
 
+        var activeToolCenterOffset = OverlayLayout.ToolButtonCenterOffset(
+            contextPropertyState.ActiveTool,
+            _toolbarContainer.BorderThickness.Left,
+            Resource<Thickness>("Toolbar.Padding"),
+            Resource<double>("Toolbar.ButtonSize"),
+            Resource<Thickness>("Toolbar.ButtonMargin"));
         var layout = OverlayLayout.PositionToolbarGroup(
             dip,
             _toolbarContainer.DesiredSize,
-            _contextPropertyBarContainer.DesiredSize,
+            _contextPropertyBarHost.DesiredSize,
             contextPropertyState.IsVisible,
+            activeToolCenterOffset,
             new Size(Width, Height),
             Resource<double>("Toolbar.Gap"),
-            Resource<double>("ContextBar.Gap"));
+            Resource<double>("ContextBar.Gap"),
+            Resource<double>("ContextBar.PointerWidth"),
+            Resource<double>("ContextBar.PointerSafeInset"));
         Canvas.SetLeft(_toolbarContainer, layout.ToolbarPoint.X);
         Canvas.SetTop(_toolbarContainer, layout.ToolbarPoint.Y);
         if (contextPropertyState.IsVisible)
         {
-            Canvas.SetLeft(_contextPropertyBarContainer, layout.PropertyBarPoint.X);
-            Canvas.SetTop(_contextPropertyBarContainer, layout.PropertyBarPoint.Y);
+            Canvas.SetLeft(_contextPropertyBarHost, layout.PropertyBarPoint.X);
+            Canvas.SetTop(_contextPropertyBarHost, layout.PropertyBarPoint.Y);
+            Canvas.SetLeft(_contextPointerFill, layout.PropertyPointerLeft);
+            Canvas.SetLeft(_contextPointerStroke, layout.PropertyPointerLeft);
         }
     }
 
@@ -1274,7 +1267,7 @@ public sealed class OverlayWindow : Window
         return OverlayInputRouting.IsUiInput(
             source,
             _toolbarContainer,
-            _contextPropertyBarContainer,
+            _contextPropertyBarHost,
             _textEditor);
     }
 

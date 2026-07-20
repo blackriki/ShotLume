@@ -7,7 +7,7 @@ namespace LiteShot.App.Annotation;
 
 public static class AnnotationRenderer
 {
-    internal const int MosaicBlockSize = 12;
+    private const int MosaicBlockSize = 12;
 
     public static void Render(
         DrawingContext context,

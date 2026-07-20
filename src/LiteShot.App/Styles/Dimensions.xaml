@@ -16,6 +16,9 @@
 
     <system:Double x:Key="ContextBar.Height">36</system:Double>
     <system:Double x:Key="ContextBar.Gap">4</system:Double>
+    <system:Double x:Key="ContextBar.PointerWidth">8</system:Double>
+    <system:Double x:Key="ContextBar.PointerHeight">5</system:Double>
+    <system:Double x:Key="ContextBar.PointerSafeInset">10</system:Double>
     <system:Double x:Key="ContextBar.OptionHeight">28</system:Double>
     <system:Double x:Key="ContextBar.OptionMinWidth">28</system:Double>
     <Thickness x:Key="ContextBar.Padding">8,4</Thickness>

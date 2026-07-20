@@ -202,7 +202,7 @@ Run this section at 100%, 125%, 150%, and 200% display scaling.
 5. Confirm the main toolbar contains only tools, delete/undo/redo, save/cancel/complete, and remains one stable 44 DIP-high row.
 6. Select the rectangle, arrow, and pen tools; confirm a 36 DIP contextual property bar appears below with four real line previews and eight color swatches.
 7. Select the text tool; confirm the property bar shows font sizes 16, 20, 24, and 32 plus eight color swatches.
-8. Select mosaic; confirm the bar honestly shows the current fixed 12 px pixel block rather than a fake adjustable menu.
+8. Select mosaic; confirm the contextual property bar hides because the current mosaic renderer has no adjustable parameters, and no `fixed` pseudo-control is shown.
 9. Select the selection tool; confirm the contextual property bar hides without changing the main toolbar width.
 10. Change line width, color, and font size; confirm the selected option is immediately obvious, uses the same visual language as the active tool, and has no checkmark or bottom indicator.
 11. Confirm line-width previews reflect actual thickness, white retains a border, and every option has a Chinese tooltip and accessible name.
@@ -219,6 +219,10 @@ Run this section at 100%, 125%, 150%, and 200% display scaling.
 22. Confirm icons, option previews, tooltips, the size badge, and separators remain sharp and uncut at each tested scale.
 23. Confirm rectangle/arrow live previews, continuous pen, Chinese text, real mosaic, clipping, delete/undo/redo, double-click completion, and direct Esc/right-click cancellation have not regressed.
 24. Open Settings and confirm the accepted P1 settings page has not changed or regressed.
+25. Switch among rectangle, arrow, pen, and text; confirm the integrated pointer above the contextual property bar follows the active primary tool.
+26. Near the left and right display edges, confirm the pointer remains inside the property bar's rounded-corner safe area and points toward the active tool as closely as space permits.
+27. Confirm the contextual surface is slightly lighter than the main toolbar while both retain the same border, corner, hover, and selected-state language.
+28. Confirm the mosaic primary icon uses staggered pixel blocks of increasing size and is not mistaken for an application menu or window grid.
 
 ## Settings UI P1 Acceptance
 

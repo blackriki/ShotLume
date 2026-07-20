@@ -9,11 +9,9 @@ internal readonly record struct ContextPropertyBarState(
     bool ShowLineWidth,
     bool ShowColor,
     bool ShowFontSize,
-    bool ShowFixedMosaicBlockSize,
     Color Color,
     double LineWidth,
-    double FontSize,
-    int MosaicBlockSize)
+    double FontSize)
 {
     public static readonly IReadOnlyList<double> LineWidths = [1, 3, 5, 8];
 
@@ -27,18 +25,15 @@ internal readonly record struct ContextPropertyBarState(
             or AnnotationTool.Pen;
         var showColor = showLineWidth || tool == AnnotationTool.Text;
         var showFontSize = tool == AnnotationTool.Text;
-        var showFixedMosaicBlockSize = tool == AnnotationTool.Mosaic;
         return new ContextPropertyBarState(
             tool,
-            showLineWidth || showColor || showFontSize || showFixedMosaicBlockSize,
+            showLineWidth || showColor || showFontSize,
             showLineWidth,
             showColor,
             showFontSize,
-            showFixedMosaicBlockSize,
             session.Style.Color,
             session.Style.LineWidth,
-            session.Style.FontSize,
-            AnnotationRenderer.MosaicBlockSize);
+            session.Style.FontSize);
     }
 
     public bool IsLineWidthSelected(double candidate)
