@@ -18,9 +18,41 @@ public sealed class PngImageFileService
     {
         Directory.CreateDirectory(_cacheDirectory);
         var pngBytes = EncodePng(bitmap);
-        var filePath = Path.Combine(_cacheDirectory, $"Screenshot_{DateTimeOffset.Now:yyyyMMdd_HHmmss_fff}.png");
-        File.WriteAllBytes(filePath, pngBytes);
+        var filePath = WriteUniqueCacheFile(
+            _cacheDirectory,
+            pngBytes,
+            DateTimeOffset.Now);
         return new ClipboardPayload(bitmap, pngBytes, filePath);
+    }
+
+    internal static string WriteUniqueCacheFile(
+        string cacheDirectory,
+        byte[] pngBytes,
+        DateTimeOffset timestamp)
+    {
+        Directory.CreateDirectory(cacheDirectory);
+        var baseName = $"Screenshot_{timestamp:yyyyMMdd_HHmmss_fff}";
+        for (var attempt = 0; attempt < 1000; attempt++)
+        {
+            var suffix = attempt == 0 ? string.Empty : $"_{attempt:D3}";
+            var filePath = Path.Combine(cacheDirectory, baseName + suffix + ".png");
+            try
+            {
+                using var stream = new FileStream(
+                    filePath,
+                    FileMode.CreateNew,
+                    FileAccess.Write,
+                    FileShare.Read);
+                stream.Write(pngBytes);
+                return filePath;
+            }
+            catch (IOException) when (File.Exists(filePath))
+            {
+                // A same-millisecond capture already owns this name.
+            }
+        }
+
+        throw new IOException("Unable to allocate a unique screenshot cache file name.");
     }
 
     public static byte[] EncodePng(BitmapSource bitmap)

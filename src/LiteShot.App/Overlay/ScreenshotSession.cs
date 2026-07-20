@@ -408,6 +408,8 @@ public sealed class ScreenshotSession
         {
             window.Close();
         }
+
+        _windows.Clear();
     }
 
     private PhysicalRect ConstrainMove(PhysicalRect selection)

@@ -23,9 +23,10 @@ public sealed class ClipboardTestImageService
         var now = DateTimeOffset.Now;
         var bitmap = CreateTestBitmap(now);
         var pngBytes = PngImageFileService.EncodePng(bitmap);
-        var filePath = Path.Combine(_cacheDirectory, $"Screenshot_{now:yyyyMMdd_HHmmss_fff}.png");
-
-        File.WriteAllBytes(filePath, pngBytes);
+        var filePath = PngImageFileService.WriteUniqueCacheFile(
+            _cacheDirectory,
+            pngBytes,
+            now);
         clipboardService.SetClipboard(new ClipboardPayload(bitmap, pngBytes, filePath));
 
         return filePath;

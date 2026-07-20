@@ -23,6 +23,7 @@ public sealed class TrayApplication : IDisposable
     private readonly StartupRegistrationService _startupService;
     private readonly GlobalHotKeyService _hotKeyService;
     private readonly FileLogger _logger;
+    private readonly Icon _trayIcon;
     private readonly WinForms.NotifyIcon _notifyIcon;
     private readonly SettingsSaveCoordinator _settingsSaveCoordinator;
     private SettingsWindow? _settingsWindow;
@@ -52,9 +53,23 @@ public sealed class TrayApplication : IDisposable
             _hotKeyService.BeginUpdate,
             _startupService.TrySetEnabled,
             _settingsStore.TrySave);
-        _captureCoordinator.CaptureStarting += OnCaptureStarting;
-        _notifyIcon = CreateNotifyIcon();
-        _notifyIcon.Visible = true;
+        var trayIcon = AppIconResources.CreateTrayIcon();
+        WinForms.NotifyIcon? notifyIcon = null;
+        try
+        {
+            notifyIcon = CreateNotifyIcon(trayIcon);
+            notifyIcon.Visible = true;
+            _trayIcon = trayIcon;
+            _notifyIcon = notifyIcon;
+            _captureCoordinator.CaptureStarting += OnCaptureStarting;
+        }
+        catch
+        {
+            notifyIcon?.ContextMenuStrip?.Dispose();
+            notifyIcon?.Dispose();
+            trayIcon.Dispose();
+            throw;
+        }
     }
 
     public void Dispose()
@@ -64,7 +79,9 @@ public sealed class TrayApplication : IDisposable
         _settingsWindow = null;
         _notifyIcon.Visible = false;
         _notifyIcon.ContextMenuStrip?.Dispose();
+        _notifyIcon.Icon = null;
         _notifyIcon.Dispose();
+        _trayIcon.Dispose();
     }
 
     public void ShowMessage(string title, string message)
@@ -72,22 +89,30 @@ public sealed class TrayApplication : IDisposable
         _notifyIcon.ShowBalloonTip(1600, title, message, WinForms.ToolTipIcon.Info);
     }
 
-    private WinForms.NotifyIcon CreateNotifyIcon()
+    private WinForms.NotifyIcon CreateNotifyIcon(Icon icon)
     {
         var menu = new WinForms.ContextMenuStrip();
-        menu.Items.Add("\u5F00\u59CB\u622A\u56FE", null, (_, _) => _captureCoordinator.StartCapture());
-        menu.Items.Add("\u8BBE\u7F6E", null, (_, _) => OpenSettings());
-        menu.Items.Add("\u590D\u5236\u6D4B\u8BD5\u56FE\u7247", null, (_, _) => CopyTestImage());
-        menu.Items.Add("\u6253\u5F00\u7F13\u5B58\u76EE\u5F55", null, (_, _) => OpenCacheDirectoryFromTray());
-        menu.Items.Add(new WinForms.ToolStripSeparator());
-        menu.Items.Add("\u9000\u51FA", null, (_, _) => Application.Current.Shutdown());
-
-        return new WinForms.NotifyIcon
+        try
         {
-            Text = "LiteShot",
-            Icon = SystemIcons.Application,
-            ContextMenuStrip = menu
-        };
+            menu.Items.Add("\u5F00\u59CB\u622A\u56FE", null, (_, _) => _captureCoordinator.StartCapture());
+            menu.Items.Add("\u8BBE\u7F6E", null, (_, _) => OpenSettings());
+            menu.Items.Add("\u590D\u5236\u6D4B\u8BD5\u56FE\u7247", null, (_, _) => CopyTestImage());
+            menu.Items.Add("\u6253\u5F00\u7F13\u5B58\u76EE\u5F55", null, (_, _) => OpenCacheDirectoryFromTray());
+            menu.Items.Add(new WinForms.ToolStripSeparator());
+            menu.Items.Add("\u9000\u51FA", null, (_, _) => Application.Current.Shutdown());
+
+            return new WinForms.NotifyIcon
+            {
+                Text = "LiteShot",
+                Icon = icon,
+                ContextMenuStrip = menu
+            };
+        }
+        catch
+        {
+            menu.Dispose();
+            throw;
+        }
     }
 
     private void CopyTestImage()

@@ -1,99 +1,121 @@
 # LiteShot
 
-LiteShot is a lightweight Windows 11 x64 desktop screenshot tool built with C#, .NET 10, and WPF. It aims for a QQ/WeChat-like capture workflow while keeping all image processing local.
+LiteShot is a lightweight Windows 11 x64 screenshot tool built with C#, .NET 10, and WPF. It stays in the system tray, captures with a global hotkey, and keeps all screenshots on the local computer.
 
-## Environment Requirements
+## Features
+
+- Tray-only startup and single-instance operation.
+- Configurable global hotkey; default: `Ctrl+Alt+A`.
+- GDI `BitBlt` capture of the Windows virtual desktop.
+- Free selection, movement, eight-direction resizing, and top-level window snapping.
+- Per-monitor overlays with physical-pixel coordinates and PerMonitorV2 DPI awareness.
+- Rectangle, arrow, pen, Chinese text, and real mosaic annotations.
+- Delete, undo, redo, PNG save, and clipboard copy.
+- One clipboard `DataObject` with PNG, Bitmap, and FileDrop formats.
+- Current-user startup through the Windows Run key.
+- Seven-day/200 MB cache cleanup and size-limited local logs.
+
+LiteShot has no networking, telemetry, upload, account, cloud, OCR, long screenshot, recording, screenshot history, AI processing, or global `Ctrl+V` interception.
+
+## Requirements
+
+Development:
 
 - Windows 11 x64
 - .NET 10 SDK
 - No administrator permission
-- No network access required
 
-Do not retarget this project to older .NET versions. If `dotnet --list-sdks` does not show .NET 10, build and test are environment-blocked.
+Framework-dependent package:
 
-## Build
+- Windows 11 x64
+- .NET 10 Desktop Runtime x64
+
+Self-contained package:
+
+- Windows 11 x64
+- No separately installed .NET runtime
+
+## Build And Test
 
 ```powershell
+dotnet restore LiteShot.sln
 dotnet build LiteShot.sln -c Debug
-dotnet build LiteShot.sln -c Release
-```
-
-## Test
-
-```powershell
 dotnet test LiteShot.sln -c Debug
+dotnet build LiteShot.sln -c Release
 dotnet test LiteShot.sln -c Release
 ```
 
-The test project uses MSTest and is discoverable by `dotnet test`. Its test-only packages are not referenced by the production application.
+The test project uses MSTest. Test-only NuGet packages are not referenced by the production app.
 
 ## Run
+
+From source:
 
 ```powershell
 dotnet run --project src/LiteShot.App/LiteShot.App.csproj -c Debug
 ```
 
-Startup behavior:
-
-- No main window appears.
-- A LiteShot icon appears in the system tray.
-- The app registers the configured global screenshot hotkey.
-
-## Features In The First Usable Version
-
-- Tray-only resident app.
-- Single-instance process guard.
-- Duplicate launch notifies the running instance to start capture.
-- Tray menu:
-  - 开始截图
-  - 设置
-  - 复制测试图片
-  - 打开缓存目录
-  - 退出
-- Settings saved to `%LocalAppData%\LiteShot\settings.json`.
-- Default hotkey: `Ctrl+Alt+A`.
-- User-configurable modifier keys and main key.
-- Current-user startup option using:
-  `HKEY_CURRENT_USER\Software\Microsoft\Windows\CurrentVersion\Run`
-- Startup argument: `--startup`.
-- GDI `BitBlt` virtual desktop capture.
-- Per-monitor overlay windows for multi-display and mixed-DPI setups.
-- Free rectangular selection, moving, edge/corner resizing, and size display.
-- Basic top-level window snapping before dragging.
-- Annotation tools:
-  - rectangle
-  - arrow
-  - free pen
-  - text
-  - mosaic
-  - delete selected/current annotation command
-- Undo/redo for annotation document state.
-- Manual PNG save.
-- Confirm-to-copy output containing:
-  - `PNG`
-  - `Bitmap`
-  - `FileDrop`
-- Cache cleanup under `%LocalAppData%\LiteShot\ClipboardCache\`.
-- Local rolling logs under `%LocalAppData%\LiteShot\Logs\`.
+From a published package, extract the whole ZIP and run `LiteShot.exe`. Startup shows only the tray icon; it does not open a main window or start capture automatically.
 
 ## Shortcuts
 
-- `Ctrl+Alt+A`: default screenshot hotkey.
-- `Enter`: finish capture.
-- `Esc`: cancel capture, or finish text editing first.
-- `Right click`: cancel capture.
-- `Ctrl+Z`: undo annotation.
-- `Ctrl+Y`: redo annotation.
-- `Delete`: delete selected/current annotation.
+- `Ctrl+Alt+A`: default global screenshot hotkey.
+- `Enter` or double-click inside the selection: finish and copy.
+- `Esc` or right-click: cancel the entire capture immediately.
+- `Ctrl+Z`: undo.
+- `Ctrl+Y`: redo.
+- `Delete`: delete the selected annotation.
 
-## Privacy
+## Local Data
 
-LiteShot does not upload screenshots, inspect clipboard paste targets, intercept global `Ctrl+V`, use telemetry, or perform network requests.
+- Settings: `%LocalAppData%\LiteShot\settings.json`
+- Screenshot cache: `%LocalAppData%\LiteShot\ClipboardCache\`
+- Logs: `%LocalAppData%\LiteShot\Logs\`
+
+LiteShot does not write user settings, logs, or screenshot cache into the program directory. The cache files are intentionally retained so FileDrop clipboard data remains useful after the app exits.
+
+## Version
+
+In File Explorer, open `LiteShot.exe` Properties and check the Details tab. Release metadata uses:
+
+- Product: `LiteShot`
+- Version: `1.0.0`
+- File version: `1.0.0.0`
+- Informational version: `1.0.0+<short-commit>`
+
+The startup log records the product version and short commit hash.
+
+## Publish
+
+Run from the repository root:
+
+```powershell
+powershell.exe -NoProfile -ExecutionPolicy Bypass -File scripts\publish-framework-dependent.ps1
+powershell.exe -NoProfile -ExecutionPolicy Bypass -File scripts\publish-self-contained.ps1
+powershell.exe -NoProfile -ExecutionPolicy Bypass -File scripts\package-release.ps1
+```
+
+Outputs:
+
+- `artifacts/publish/framework-dependent/win-x64/`
+- `artifacts/publish/self-contained/win-x64/`
+- `artifacts/packages/LiteShot-1.0.0-win-x64-framework-dependent.zip`
+- `artifacts/packages/LiteShot-1.0.0-win-x64-self-contained.zip`
+
+See [docs/RELEASE.md](docs/RELEASE.md) for the full release and rollback procedure.
+
+## Uninstall
+
+1. Exit LiteShot from the tray.
+2. Disable `开机自动启动` in Settings before deleting the app.
+3. Delete the extracted program directory.
+4. Optionally delete `%LocalAppData%\LiteShot` to remove settings, cache, and logs.
+
+LiteShot does not require an administrator-level uninstaller.
 
 ## Known Limits
 
-- The first usable version is intentionally minimal.
-- Window snapping uses top-level Win32 window hit testing and may miss unusual custom windows.
-- The mosaic tool previews and composes locally pixelated screen content.
-- Mixed-DPI behavior requires manual verification on real monitor combinations.
-- QQ, WeChat, File Explorer, desktop paste, and Office paste behavior must be manually verified.
+- Window snapping may miss unusual custom or protected windows; free selection remains available.
+- Mixed-DPI, monitor-topology changes, taskbar theme changes, real Windows restart, and read-only deployment folders require final manual verification.
+- File Explorer, desktop, Paint/Word, QQ, and WeChat paste behavior requires manual verification in those applications.
+- The tray glyph selects a light or dark resource at startup; changing the Windows taskbar theme while LiteShot is running requires an app restart to refresh it.

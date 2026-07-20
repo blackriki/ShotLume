@@ -1,6 +1,6 @@
 # Manual Tests
 
-Run these tests on Windows 11 x64 after installing .NET 10 SDK, building, and starting LiteShot.
+Run these tests on Windows 11 x64 using the latest self-contained package unless a test explicitly targets the framework-dependent package.
 
 ## Startup And Tray
 
@@ -139,7 +139,7 @@ For each combination:
 
 1. Create a selection.
 2. Add at least one annotation.
-3. Click `存`.
+3. Click `保存 PNG`.
 4. Choose a path.
 5. Confirm a PNG file is written.
 
@@ -248,3 +248,38 @@ Run this section at 100%, 125%, 150%, and 200% display scaling.
 18. Keep settings open and start capture; confirm the settings window is hidden before the frozen desktop is captured.
 19. Confirm settings remain aligned and readable at each tested DPI without clipped Chinese text or overlapping controls.
 20. After saving settings, confirm the tray, global shortcut, capture overlay, annotations, double-click completion, direct Esc/right-click cancellation, and clipboard output have not regressed.
+
+## P2 Release Package Acceptance
+
+1. Extract `LiteShot-1.0.0-win-x64-self-contained.zip` to a path containing Chinese characters and spaces.
+2. Run `LiteShot.exe` and confirm no administrator prompt, installer, console, settings window, or capture overlay appears.
+3. Confirm the formal LiteShot tray icon appears, remains clear on both light and dark taskbars after restarting the app, and has tooltip `LiteShot`.
+4. Open Settings and confirm its title bar uses the formal LiteShot app icon.
+5. Open Task Manager and File Explorer Properties and confirm the process/EXE icon and version information are present.
+6. Exit from the tray and confirm the process ends and the tray icon does not leave a persistent ghost.
+7. Run the framework-dependent package on a machine with .NET 10 Desktop Runtime x64 and confirm equivalent behavior.
+8. Run the self-contained package on a clean Windows 11 x64 machine without relying on a separately installed .NET runtime.
+9. Place the extracted program folder in a location where the current user cannot write, then confirm startup, capture, settings, cache, and logs still use `%LocalAppData%\LiteShot`.
+10. Confirm neither ZIP contains PDBs, tests, source files, scripts, settings, logs, screenshots, `obj`, `TestResults`, or Git files.
+
+## P2 Startup And Portability
+
+1. Enable startup and verify the Run value quotes the current `LiteShot.exe` path and ends with `--startup`.
+2. Restart Windows and confirm LiteShot enters the tray without opening Settings or starting capture.
+3. Disable startup and confirm the Run value is removed.
+4. Move LiteShot to a different folder, run it, toggle startup off and on, and confirm the Run value updates to the new quoted path.
+5. Start the app repeatedly, including once with `--startup`, and confirm only one resident process remains and startup mode does not trigger capture.
+6. Exit and confirm no LiteShot or helper process remains.
+
+## P2 Idle And Lifecycle
+
+1. Leave the Debug build idle for 60 seconds and repeat with the Release build.
+2. Confirm CPU remains near zero and working set, GDI objects, USER objects, threads, and handles do not grow continuously.
+3. Create and cancel at least 30 real capture sessions.
+4. Complete at least 20 captures, including PNG save and clipboard output.
+5. Open and close Settings at least 20 times.
+6. Change and restore the global hotkey repeatedly.
+7. Open the cache directory repeatedly from the tray and Settings.
+8. After the cycles, confirm capture still starts immediately, no stale overlay or text editor remains, and process resources have not grown continuously.
+
+The automated suite covers core object construction and release loops. Real mouse, shell, taskbar, clipboard-owner, Windows restart, and third-party application behavior remains manual.

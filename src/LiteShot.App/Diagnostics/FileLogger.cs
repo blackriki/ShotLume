@@ -39,11 +39,11 @@ public sealed class FileLogger
                 }
 
                 File.AppendAllText(_path, line + Environment.NewLine);
-        }
-        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
-        {
-            _ = ex;
-            // Logging must never take down the tray process.
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+            {
+                _ = ex;
+                // Logging must never take down the tray process.
             }
         }
     }

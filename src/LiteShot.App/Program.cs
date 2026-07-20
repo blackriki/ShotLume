@@ -12,14 +12,19 @@ namespace LiteShot.App;
 public static class Program
 {
     [STAThread]
-    public static void Main()
+    public static void Main(string[] args)
     {
         System.Windows.Forms.Application.SetHighDpiMode(System.Windows.Forms.HighDpiMode.PerMonitorV2);
+        var startupMode = StartupArguments.IsStartup(args);
 
         using var singleInstance = SingleInstanceService.Create("LiteShot");
         if (!singleInstance.IsPrimary)
         {
-            SingleInstanceService.NotifyPrimary("LiteShot", SingleInstanceCommand.StartCapture);
+            if (!startupMode)
+            {
+                SingleInstanceService.NotifyPrimary("LiteShot", SingleInstanceCommand.StartCapture);
+            }
+
             return;
         }
 
@@ -30,12 +35,12 @@ public static class Program
         application.Resources.MergedDictionaries.Add(new ResourceDictionary
         {
             Source = new Uri(
-                "/LiteShot.App;component/Styles/LiteShotTheme.xaml",
+                "/LiteShot;component/Styles/LiteShotTheme.xaml",
                 UriKind.Relative)
         });
 
         var logger = new FileLogger(LiteShotPaths.LogDirectory);
-        logger.Info($"LiteShot starting. Commit={BuildInfo.CommitHash}");
+        logger.Info(BuildInfo.CreateStartupLogMessage(startupMode));
         AppDomain.CurrentDomain.UnhandledException += (_, eventArgs) =>
         {
             logger.Error("Unhandled process exception.", eventArgs.ExceptionObject as Exception);

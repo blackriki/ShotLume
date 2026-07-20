@@ -1,10 +1,24 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <PropertyGroup>
     <OutputType>WinExe</OutputType>
+    <AssemblyName>LiteShot</AssemblyName>
+    <RootNamespace>LiteShot.App</RootNamespace>
     <UseWPF>true</UseWPF>
     <UseWindowsForms>true</UseWindowsForms>
     <ApplicationHighDpiMode>PerMonitorV2</ApplicationHighDpiMode>
     <ApplicationManifest>app.manifest</ApplicationManifest>
+    <ApplicationIcon>Assets\AppIcon.ico</ApplicationIcon>
+    <Product>LiteShot</Product>
+    <Title>LiteShot</Title>
+    <GenerateAssemblyCompanyAttribute>false</GenerateAssemblyCompanyAttribute>
+    <Description>&#x8F7B;&#x91CF;&#x7EA7; Windows &#x622A;&#x56FE;&#x4E0E;&#x6807;&#x6CE8;&#x5DE5;&#x5177;</Description>
+    <Copyright>Copyright &#x00A9; 2026 LiteShot contributors</Copyright>
+    <Version>1.0.0</Version>
+    <AssemblyVersion>1.0.0.0</AssemblyVersion>
+    <FileVersion>1.0.0.0</FileVersion>
+    <IncludeSourceRevisionInInformationalVersion>false</IncludeSourceRevisionInInformationalVersion>
+    <PublishTrimmed>false</PublishTrimmed>
+    <PublishSingleFile>false</PublishSingleFile>
   </PropertyGroup>
 
   <ItemGroup>
@@ -12,4 +26,26 @@
     <Using Remove="System.Windows.Forms" />
     <Using Include="System.IO" />
   </ItemGroup>
+
+  <ItemGroup>
+    <Resource Include="Assets\AppIcon.ico" />
+    <Resource Include="Assets\TrayIconLight.ico" />
+    <Resource Include="Assets\TrayIconDark.ico" />
+  </ItemGroup>
+
+  <Target Name="SetLiteShotInformationalVersion" BeforeTargets="PrepareForBuild">
+    <Exec
+      Command="git rev-parse --short=7 HEAD"
+      WorkingDirectory="$(MSBuildProjectDirectory)\..\.."
+      ConsoleToMSBuild="true"
+      IgnoreExitCode="true"
+      StandardOutputImportance="Low">
+      <Output TaskParameter="ConsoleOutput" PropertyName="GitShortHash" />
+    </Exec>
+    <PropertyGroup>
+      <GitShortHash>$([System.String]::Copy('$(GitShortHash)').Trim())</GitShortHash>
+      <GitShortHash Condition="'$(GitShortHash)' == ''">unknown</GitShortHash>
+      <InformationalVersion>$(Version)+$(GitShortHash)</InformationalVersion>
+    </PropertyGroup>
+  </Target>
 </Project>

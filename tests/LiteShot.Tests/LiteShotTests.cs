@@ -1045,7 +1045,7 @@ public sealed class CaptureUiTests
                 application.Resources.MergedDictionaries.Add(new ResourceDictionary
                 {
                     Source = new Uri(
-                        "/LiteShot.App;component/Styles/LiteShotTheme.xaml",
+                        "/LiteShot;component/Styles/LiteShotTheme.xaml",
                         UriKind.Relative)
                 });
                 var geometry = (Geometry)application.FindResource("Icon.Color");
@@ -1771,27 +1771,71 @@ internal sealed class RecordingHotKeyUpdate : IHotKeyUpdate
 
 internal static class StaTest
 {
+    private static readonly StaThreadHost Host = new();
+
     public static void Run(Action action)
     {
-        Exception? failure = null;
-        var thread = new Thread(() =>
+        Host.Run(action);
+    }
+
+    private sealed class StaThreadHost
+    {
+        private readonly ManualResetEventSlim _ready = new();
+        private readonly Thread _thread;
+        private System.Windows.Threading.Dispatcher _dispatcher = null!;
+        private Exception? _startupFailure;
+
+        public StaThreadHost()
+        {
+            _thread = new Thread(ThreadMain)
+            {
+                IsBackground = true,
+                Name = "LiteShot.Tests.STA"
+            };
+            _thread.SetApartmentState(ApartmentState.STA);
+            _thread.Start();
+            _ready.Wait();
+
+            if (_startupFailure is not null)
+            {
+                ExceptionDispatchInfo.Capture(_startupFailure).Throw();
+            }
+        }
+
+        public void Run(Action action)
+        {
+            if (_dispatcher.CheckAccess())
+            {
+                action();
+                return;
+            }
+
+            _dispatcher.Invoke(action);
+        }
+
+        private void ThreadMain()
         {
             try
             {
-                action();
+                _ = new Application
+                {
+                    ShutdownMode = ShutdownMode.OnExplicitShutdown
+                };
+                _dispatcher = System.Windows.Threading.Dispatcher.CurrentDispatcher;
             }
             catch (Exception ex)
             {
-                failure = ex;
+                _startupFailure = ex;
             }
-        });
-        thread.SetApartmentState(ApartmentState.STA);
-        thread.Start();
-        thread.Join();
+            finally
+            {
+                _ready.Set();
+            }
 
-        if (failure is not null)
-        {
-            ExceptionDispatchInfo.Capture(failure).Throw();
+            if (_startupFailure is null)
+            {
+                System.Windows.Threading.Dispatcher.Run();
+            }
         }
     }
 }

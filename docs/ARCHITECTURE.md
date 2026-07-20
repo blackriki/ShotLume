@@ -11,18 +11,21 @@ LiteShot is a WPF tray application targeting Windows 11 x64 and .NET 10. The app
   - `Input`: global hotkey settings and `RegisterHotKey` integration.
   - `Startup`: current-user Run key startup registration.
   - `Diagnostics`: local rolling file logger.
+  - `Assets`: editable SVG icon sources and generated multi-size ICO resources.
   - `Capture`: GDI screen capture, monitor enumeration, window hit testing, and screenshot coordinator.
   - `Overlay`: per-monitor capture overlay, selection state, toolbar, and annotation display.
   - `Annotation`: non-destructive annotation model, renderer, and undo/redo.
   - `Geometry`: physical-pixel rectangles and DPI mapping.
   - `Output`: PNG encoding, clipboard output, cache files, and cleanup.
 - `tests/LiteShot.Tests`
-  - Small executable test harness without NuGet test dependencies.
+  - Discoverable MSTest suite for state, geometry, output, UI resources, and lifecycle behavior.
+- `scripts`
+  - Icon generation, deterministic win-x64 publishing, clean packaging, and idle resource measurement.
 
 ## Startup Flow
 
 1. `Program.Main` creates a single-instance guard.
-2. Duplicate launches notify the primary instance through a local named pipe and exit.
+2. Duplicate interactive launches notify the primary instance through a local named pipe and exit. A duplicate `--startup` launch exits without triggering capture.
 3. The primary instance loads settings, reconciles startup registry state, performs one cache cleanup, creates tray UI, and registers the configured hotkey.
 4. The WPF application runs with `ShutdownMode.OnExplicitShutdown`, so no main window appears.
 
@@ -39,6 +42,8 @@ LiteShot is a WPF tray application targeting Windows 11 x64 and .NET 10. The app
 9. The main toolbar and contextual property bar are positioned from one combined bounding rectangle on the monitor containing the largest selection area.
 10. Confirmation crops the captured virtual desktop, composes annotations, saves PNG cache, and writes clipboard formats.
 11. Cancel or completion closes all overlays and releases session references.
+
+`OverlayWindow` unsubscribes from the session on close, and `ScreenshotSession.CloseWindows` clears its attached-window list. The app does not keep a full-screen bitmap after the coordinator finishes a session.
 
 ## Clipboard Output
 
@@ -66,9 +71,13 @@ Logs are stored in:
 
 Cleanup runs at startup and after output. There is no high-frequency background polling.
 
+All mutable user data is rooted under `%LocalAppData%\LiteShot`; published program folders are treated as read-only.
+
 ## Coordinates And DPI
 
 The internal selection and capture coordinate system is physical pixels. WPF windows use per-monitor DIP conversion through `DpiMapper`. This keeps crop math independent of WPF scaling.
+
+The native manifest carries `asInvoker`. PerMonitorV2 is configured through `ApplicationHighDpiMode` and `Application.SetHighDpiMode` before the WPF `Application` or any window is created. .NET 10 reports `WFO0003` if the same WinForms DPI configuration is duplicated in the custom manifest, so the release keeps one runtime configuration path and builds without suppressing that warning.
 
 ## Annotation Model
 
@@ -81,6 +90,12 @@ Annotations remain non-destructive until final confirmation:
 - Mosaic
 
 Undo/redo stores document snapshots. Final rendering happens in `PngImageFileService.Compose`.
+
+## Build And Release
+
+The production assembly remains `net10.0-windows`, `win-x64`, framework-dependent or self-contained. WPF trimming, single-file bundling, and Native AOT are disabled for V1 stability. Release scripts produce ordinary application folders first, validate their contents, and then create ZIP packages without PDBs, user data, tests, or repository files.
+
+The executable embeds an eight-size app ICO and two eight-size monochrome tray ICOs. The tray resource is cloned before its pack-resource stream is disposed and is explicitly disposed with `NotifyIcon`.
 
 ## Privacy Boundary
 

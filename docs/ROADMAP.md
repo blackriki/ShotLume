@@ -2,79 +2,62 @@
 
 ## Milestone 0: Engineering Skeleton And Multi-Format Clipboard PoC
 
-Status: implemented in code. Final runtime verification is blocked on this machine until .NET 10 SDK is installed.
+Status: complete.
 
-- Create solution, WPF app project, tests directory, and documentation.
-- Start as a tray-only application with no main window.
-- Add tray menu actions for copying a generated test image, opening cache directory, and exiting.
-- Generate a test image in memory.
-- Encode PNG with WPF/WIC.
-- Save PNG cache files under `%LocalAppData%\LiteShot\ClipboardCache\`.
-- Write one clipboard data object containing PNG, Bitmap, and FileDrop.
-- Add finite clipboard retry handling.
-- Add cache cleanup for age and total size limits.
+- .NET 10 WPF solution, MSTest project, and project documentation.
+- Tray-only PoC with generated image, WPF/WIC PNG encoding, and finite clipboard retry.
+- One clipboard object containing PNG, Bitmap, and FileDrop.
+- Local screenshot cache and age/size cleanup.
 
 ## Milestone 1: Tray, Single Instance, Settings, And Global Hotkeys
 
-Status: implemented in code. Build/test are environment-blocked by missing .NET 10 SDK.
+Status: complete and accepted.
 
-- Single-instance guard.
-- Duplicate launch notifies the primary instance to start capture.
-- Tray menu includes start capture, settings, test image copy, cache directory, and exit.
-- Settings storage in `%LocalAppData%\LiteShot\settings.json`.
-- Corrupt settings fall back to defaults.
-- Global hotkey registration through Win32 `RegisterHotKey`.
-- Default hotkey is `Ctrl+Alt+A`; `Alt+A` and custom modifier/main key combinations are supported by settings.
-- Hotkey conflict displays a tray warning.
+- Single-instance guard and local named-pipe activation.
+- Tray commands, JSON settings recovery, and Win32 `RegisterHotKey`.
+- Configurable shortcut with `Ctrl+Alt+A` default.
+- Settings UI and explicit hotkey-conflict feedback.
 
 ## Milestone 2: GDI Screenshot And Free Region Selection
 
-Status: first usable implementation in code. Build/test are environment-blocked by missing .NET 10 SDK.
+Status: complete and accepted.
 
-- Virtual desktop capture through Win32 GDI `BitBlt`.
-- Frozen screenshot overlay.
-- Free rectangular selection.
-- Move and resize selection.
-- Physical pixel size display.
-- Re-selection by dragging outside the current selection.
-- Enter or toolbar finish command confirms.
-- Esc or right-click cancels.
-- Confirmation reuses PNG, Bitmap, and FileDrop clipboard output.
-- Manual PNG save.
+- Virtual desktop capture through GDI `BitBlt`.
+- Frozen overlay, free selection, move, eight-direction resize, and physical-pixel size badge.
+- Enter/double-click completion, direct Esc/right-click cancellation, PNG save, and clipboard output.
 
 ## Milestone 3: Window Snapping, Multi-Monitor, And Mixed DPI
 
-Status: first usable implementation in code. Real mixed-DPI behavior still requires manual validation.
+Status: implemented; real hardware combinations remain in the manual acceptance list.
 
-- PerMonitorV2 manifest is present.
-- Monitor enumeration uses Win32 `EnumDisplayMonitors`.
-- DPI mapping helpers keep physical pixel coordinates as the internal coordinate system.
-- Overlay windows are created per monitor instead of one giant cross-DPI WPF window.
-- Negative monitor coordinates are represented by physical rectangles.
-- Window snapping uses Win32 hit testing and excludes LiteShot's own process.
+- PerMonitorV2 process configuration before WPF startup and Win32 monitor enumeration.
+- Per-monitor overlay windows with physical-pixel internal coordinates.
+- Negative virtual desktop coordinates and mixed-orientation monitor layouts.
+- Top-level Win32 window snapping with LiteShot-window exclusion.
 
-## Milestone 4: Annotation, Undo/Redo, And Final Image Composition
+## Milestone 4: Annotation, Undo/Redo, And Composition
 
-Status: first usable implementation in code.
+Status: complete and accepted.
 
-- Rectangle, arrow, free pen, text, and mosaic annotation models.
-- Compact overlay toolbar near the selection.
-- Undo and redo stack.
-- Delete command.
-- Color, line width, and font size persisted through settings.
-- Annotation models remain non-destructive until confirmation.
-- Final image composition combines the cropped screenshot and annotation document.
-- Text editing uses WPF `TextBox`, so Chinese IME input is supported by the platform.
+- Rectangle, arrow, pen, Chinese text, and real mosaic.
+- Non-destructive annotation model, live previews, selection clipping, delete, undo, and redo.
+- Final one-pass screenshot and annotation composition.
+- Accepted P0 main toolbar and contextual property bar.
 
-## Milestone 5: Startup, Cache Management, Install, And Release
+## Milestone 5: Startup, Cache, Productization, And Release
 
-Status: first usable implementation in code. Release build/test are environment-blocked by missing .NET 10 SDK.
+Status: implementation complete; final user release acceptance remains.
 
-- Current-user startup registration through the Run key.
-- Startup command uses `--startup`.
-- Startup mode remains tray-only.
-- Startup setting reconciles with registry state.
-- Cache cleanup retains 7 days by default and caps total size at 200 MB.
-- Local rolling error/lifecycle logging.
-- Debug and Release solution configurations are present.
-- No packaging or network publishing is performed.
+- Current-user Run-key startup with `--startup`.
+- Seven-day/200 MB cache policy and size-limited local logs.
+- Accepted P1 settings UI.
+- Formal multi-size app/tray icons and 1.0.0 assembly metadata.
+- Repeatable framework-dependent and self-contained win-x64 publish scripts.
+- Clean ZIP packaging under ignored `artifacts/`.
+- Automated resource/lifecycle regression and idle resource measurement script.
+
+The framework-dependent 1.0.0 package has been generated locally. The current offline machine does not contain the two win-x64 runtime packs required by `dotnet publish --self-contained`; the self-contained script correctly returns `NETSDK1112` instead of downloading or creating an incomplete package.
+
+## Out Of Scope
+
+No OCR, long screenshot, recording, cloud sync, screenshot history, AI processing, account system, telemetry, or plugin system is planned for V1.

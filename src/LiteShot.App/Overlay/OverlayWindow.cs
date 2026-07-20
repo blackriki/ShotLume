@@ -8,7 +8,6 @@ using System.Windows.Media.Imaging;
 using System.Windows.Shapes;
 using LiteShot.App.Annotation;
 using LiteShot.App.Capture;
-using LiteShot.App.Diagnostics;
 using LiteShot.App.Geometry;
 using LiteShot.App.Output;
 using Microsoft.Win32;
@@ -95,9 +94,7 @@ public sealed class OverlayWindow : Window
             Environment.GetEnvironmentVariable("LITESHOT_INTERACTION_DEBUG"),
             "1",
             StringComparison.Ordinal);
-        Title = interactionDebugEnabled
-            ? $"LiteShot Overlay [{BuildInfo.CommitHash}]"
-            : string.Empty;
+        Title = interactionDebugEnabled ? "LiteShot Overlay" : string.Empty;
         ShowInTaskbar = interactionDebugEnabled;
 #else
         ShowInTaskbar = false;
@@ -137,12 +134,8 @@ public sealed class OverlayWindow : Window
         }
 #endif
 
-        _session.Changed += (_, _) =>
-        {
-            Redraw();
-            _annotationLayer.InvalidateVisual();
-            UpdateDebugInfo();
-        };
+        _session.Changed += OnSessionChanged;
+        Closed += OnClosed;
         MouseDown += OnMouseDown;
         MouseMove += OnMouseMove;
         MouseUp += OnMouseUp;
@@ -158,6 +151,19 @@ public sealed class OverlayWindow : Window
             Redraw();
             UpdateDebugInfo();
         };
+    }
+
+    private void OnSessionChanged(object? sender, EventArgs e)
+    {
+        Redraw();
+        _annotationLayer.InvalidateVisual();
+        UpdateDebugInfo();
+    }
+
+    private void OnClosed(object? sender, EventArgs e)
+    {
+        _session.Changed -= OnSessionChanged;
+        Closed -= OnClosed;
     }
 
     private void ApplyVisualResources()
@@ -1110,8 +1116,7 @@ public sealed class OverlayWindow : Window
             $"HitHandle: {_currentHitHandle}\n" +
             $"TemporaryAnnotation: {_session.PreviewAnnotation?.GetType().Name ?? "<none>"}\n" +
             $"AnnotationCount: {_session.Annotations.Items.Count}\n" +
-            $"SelectedAnnotation: {_session.SelectedAnnotationId?.ToString() ?? "<none>"}\n" +
-            $"Commit: {BuildInfo.CommitHash}";
+            $"SelectedAnnotation: {_session.SelectedAnnotationId?.ToString() ?? "<none>"}";
 #endif
     }
 

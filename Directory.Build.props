@@ -8,5 +8,6 @@
     <Nullable>enable</Nullable>
     <ImplicitUsings>enable</ImplicitUsings>
     <LangVersion>preview</LangVersion>
+    <NuGetAudit>false</NuGetAudit>
   </PropertyGroup>
 </Project>

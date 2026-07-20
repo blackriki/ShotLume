@@ -70,4 +70,4 @@ The current implementation targets Milestones 0 through 5 as a first usable vers
 - Current-user startup registry support.
 - Cache cleanup and local rolling logs.
 
-Build, test, and runtime verification still require a local .NET 10 SDK.
+Development build and automated verification use the installed .NET 10 SDK. V1 release preparation provides both framework-dependent and self-contained Windows x64 packages.
