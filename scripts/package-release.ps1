@@ -31,20 +31,20 @@ if ([System.IO.Directory]::Exists($packageDirectory)) {
 
 [System.IO.Directory]::CreateDirectory($packageDirectory) | Out-Null
 
-Invoke-ClipLumePublish `
+Invoke-ShotLumePublish `
     -SelfContained $false `
     -OutputDirectory $frameworkDirectory
-New-ClipLumePackage `
+New-ShotLumePackage `
     -SourceDirectory $frameworkDirectory `
     -PackagePath ([System.IO.Path]::Combine(
         $packageDirectory,
-        "ClipLume-1.0.0-win-x64-framework-dependent.zip"))
+        "ShotLume-1.0.0-win-x64-framework-dependent.zip"))
 
-Invoke-ClipLumePublish `
+Invoke-ShotLumePublish `
     -SelfContained $true `
     -OutputDirectory $selfContainedDirectory
-New-ClipLumePackage `
+New-ShotLumePackage `
     -SourceDirectory $selfContainedDirectory `
     -PackagePath ([System.IO.Path]::Combine(
         $packageDirectory,
-        "ClipLume-1.0.0-win-x64-self-contained.zip"))
+        "ShotLume-1.0.0-win-x64-self-contained.zip"))

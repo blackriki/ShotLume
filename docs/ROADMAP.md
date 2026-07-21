@@ -33,7 +33,7 @@ Status: implemented; real hardware combinations remain in the manual acceptance 
 - PerMonitorV2 process configuration before WPF startup and Win32 monitor enumeration.
 - Per-monitor overlay windows with physical-pixel internal coordinates.
 - Negative virtual desktop coordinates and mixed-orientation monitor layouts.
-- Top-level Win32 window snapping with ClipLume-window exclusion.
+- Top-level Win32 window snapping with ShotLume-window exclusion.
 
 ## Milestone 4: Annotation, Undo/Redo, And Composition
 

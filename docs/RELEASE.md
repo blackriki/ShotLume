@@ -1,4 +1,4 @@
-# ClipLume Release Guide
+# ShotLume Release Guide
 
 ## Environment
 
@@ -12,7 +12,7 @@
 Run every command from the repository root. Restore test packages before an offline release validation:
 
 ```powershell
-dotnet restore ClipLume.sln
+dotnet restore ShotLume.sln
 ```
 
 ## Package Types
@@ -35,12 +35,12 @@ Both packages target `net10.0-windows` and `win-x64`. V1 deliberately disables t
 ## Validate
 
 ```powershell
-dotnet clean ClipLume.sln
-dotnet restore ClipLume.sln
-dotnet build ClipLume.sln -c Debug
-dotnet test ClipLume.sln -c Debug
-dotnet build ClipLume.sln -c Release
-dotnet test ClipLume.sln -c Release
+dotnet clean ShotLume.sln
+dotnet restore ShotLume.sln
+dotnet build ShotLume.sln -c Debug
+dotnet test ShotLume.sln -c Debug
+dotnet build ShotLume.sln -c Release
+dotnet test ShotLume.sln -c Release
 ```
 
 All builds must report 0 errors and 0 warnings. All discovered tests must pass without skips.
@@ -65,11 +65,11 @@ Each publish entry point performs a Release build and test first, removes its ol
 ## Package Outputs
 
 ```text
-artifacts/packages/ClipLume-1.0.0-win-x64-framework-dependent.zip
-artifacts/packages/ClipLume-1.0.0-win-x64-self-contained.zip
+artifacts/packages/ShotLume-1.0.0-win-x64-framework-dependent.zip
+artifacts/packages/ShotLume-1.0.0-win-x64-self-contained.zip
 ```
 
-The ZIP root contains only files needed to run `ClipLume.exe`. `artifacts/` is ignored by Git.
+The ZIP root contains only files needed to run `ShotLume.exe`. `artifacts/` is ignored by Git.
 
 ## Resource Measurement
 
@@ -77,7 +77,7 @@ Measure an already built executable at approximately 10 and 60 idle seconds:
 
 ```powershell
 powershell.exe -NoProfile -ExecutionPolicy Bypass -File scripts\measure-idle-resources.ps1 `
-  -ExePath src\ClipLume.App\bin\Debug\net10.0-windows\win-x64\ClipLume.exe `
+  -ExePath src\ShotLume.App\bin\Debug\net10.0-windows\win-x64\ShotLume.exe `
   -OutputPath artifacts\metrics\debug-idle.json
 ```
 
@@ -98,7 +98,7 @@ The samples show no linear idle growth. These values are a local baseline, not a
 
 For a later release:
 
-1. Update `Version`, `AssemblyVersion`, and `FileVersion` in `src/ClipLume.App/ClipLume.App.csproj`.
+1. Update `Version`, `AssemblyVersion`, and `FileVersion` in `src/ShotLume.App/ShotLume.App.csproj`.
 2. Update package names in `scripts/package-release.ps1`.
 3. Update README and this guide.
 4. Clean and rebuild so generated assembly metadata refreshes.
@@ -123,7 +123,7 @@ Do not invent a Company value. `GenerateAssemblyCompanyAttribute` is disabled.
 Suggested release tag after user acceptance:
 
 ```powershell
-git tag cliplume-v1.0.0
+git tag shotlume-v1.0.0
 ```
 
 Do not create or push that release tag until acceptance is complete.
@@ -131,9 +131,9 @@ Do not create or push that release tag until acceptance is complete.
 To inspect or rebuild the accepted UI baseline without altering the current branch:
 
 ```powershell
-git worktree add ..\ClipLume-ui-baseline liteshot-ui-v1-accepted
+git worktree add ..\ShotLume-ui-baseline liteshot-ui-v1-accepted
 ```
 
-To roll back a distributed test build, stop ClipLume, replace the extracted folder with a previously accepted ZIP, and toggle startup off/on so the Run value points to the active executable. User settings remain under `%LocalAppData%\ClipLume`.
+To roll back a distributed test build, stop ShotLume, replace the extracted folder with a previously accepted ZIP, and toggle startup off/on so the Run value points to the active executable. User settings remain under `%LocalAppData%\ShotLume`.
 
 This repository workflow creates local commits and artifacts only. It does not push, upload, or publish to a network service.

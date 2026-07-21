@@ -11,7 +11,7 @@ $repositoryRoot = [System.IO.Path]::GetFullPath(
 $assetDirectory = [System.IO.Path]::Combine(
     $repositoryRoot,
     "src",
-    "ClipLume.App",
+    "ShotLume.App",
     "Assets")
 $sizes = @(16, 20, 24, 32, 48, 64, 128, 256)
 

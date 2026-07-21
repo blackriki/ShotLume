@@ -1,25 +1,25 @@
 # AGENTS.md
 
-This file records working rules for agents contributing to ClipLume.
+This file records working rules for agents contributing to ShotLume.
 
 ## Commands
 
 Build:
 
 ```powershell
-dotnet build ClipLume.sln -c Debug
+dotnet build ShotLume.sln -c Debug
 ```
 
 Test:
 
 ```powershell
-dotnet test ClipLume.sln -c Debug
+dotnet test ShotLume.sln -c Debug
 ```
 
 Run:
 
 ```powershell
-dotnet run --project src/ClipLume.App/ClipLume.App.csproj -c Debug
+dotnet run --project src/ShotLume.App/ShotLume.App.csproj -c Debug
 ```
 
 ## Code Style

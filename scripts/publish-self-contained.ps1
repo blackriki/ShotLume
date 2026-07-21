@@ -13,4 +13,4 @@ $output = [System.IO.Path]::Combine(
     "publish",
     "self-contained",
     "win-x64")
-Invoke-ClipLumePublish -SelfContained $true -OutputDirectory $output
+Invoke-ShotLumePublish -SelfContained $true -OutputDirectory $output

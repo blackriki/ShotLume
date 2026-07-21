@@ -1,0 +1,12 @@
+<ResourceDictionary
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+    <ResourceDictionary.MergedDictionaries>
+        <ResourceDictionary Source="/ShotLume;component/Styles/Colors.xaml" />
+        <ResourceDictionary Source="/ShotLume;component/Styles/Dimensions.xaml" />
+        <ResourceDictionary Source="/ShotLume;component/Icons/ToolbarIcons.xaml" />
+        <ResourceDictionary Source="/ShotLume;component/Icons/SettingsIcons.xaml" />
+        <ResourceDictionary Source="/ShotLume;component/Styles/ToolbarStyles.xaml" />
+        <ResourceDictionary Source="/ShotLume;component/Styles/SettingsStyles.xaml" />
+    </ResourceDictionary.MergedDictionaries>
+</ResourceDictionary>
