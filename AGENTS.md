@@ -1,25 +1,25 @@
 # AGENTS.md
 
-This file records working rules for agents contributing to LiteShot.
+This file records working rules for agents contributing to ClipLume.
 
 ## Commands
 
 Build:
 
 ```powershell
-dotnet build LiteShot.sln -c Debug
+dotnet build ClipLume.sln -c Debug
 ```
 
 Test:
 
 ```powershell
-dotnet test LiteShot.sln -c Debug
+dotnet test ClipLume.sln -c Debug
 ```
 
 Run:
 
 ```powershell
-dotnet run --project src/LiteShot.App/LiteShot.App.csproj -c Debug
+dotnet run --project src/ClipLume.App/ClipLume.App.csproj -c Debug
 ```
 
 ## Code Style

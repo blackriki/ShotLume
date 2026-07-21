@@ -13,4 +13,4 @@ $output = [System.IO.Path]::Combine(
     "publish",
     "framework-dependent",
     "win-x64")
-Invoke-LiteShotPublish -SelfContained $false -OutputDirectory $output
+Invoke-ClipLumePublish -SelfContained $false -OutputDirectory $output

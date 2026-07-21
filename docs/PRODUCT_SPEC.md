@@ -1,8 +1,8 @@
-# LiteShot Product Spec
+# ClipLume Product Spec
 
 ## Goal
 
-LiteShot is a Windows 11 x64 desktop screenshot tool with an operation experience close to QQ and WeChat screenshot tools.
+ClipLume is a Windows 11 x64 desktop screenshot tool with an operation experience close to QQ and WeChat screenshot tools.
 
 ## Product Requirements
 
@@ -58,7 +58,7 @@ The current implementation targets Milestones 0 through 5 as a first usable vers
 
 - Tray-only startup.
 - Single instance.
-- Settings file in `%LocalAppData%\LiteShot\settings.json`.
+- Settings file in `%LocalAppData%\ClipLume\settings.json`.
 - Global screenshot hotkey with `RegisterHotKey`.
 - GDI virtual desktop capture.
 - Per-monitor overlay windows.

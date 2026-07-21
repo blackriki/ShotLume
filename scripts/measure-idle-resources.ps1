@@ -12,7 +12,7 @@ Add-Type -TypeDefinition @"
 using System;
 using System.Runtime.InteropServices;
 
-public static class LiteShotGuiResourceReader
+public static class ClipLumeGuiResourceReader
 {
     [DllImport("user32.dll")]
     private static extern uint GetGuiResources(IntPtr process, uint flags);
@@ -53,8 +53,8 @@ function Get-ResourceSample {
         ElapsedSeconds = $ElapsedSeconds
         WorkingSetBytes = $Process.WorkingSet64
         CpuPercent = [Math]::Round($cpuPercent, 3)
-        GdiObjects = [LiteShotGuiResourceReader]::GetGdi($Process.Handle)
-        UserObjects = [LiteShotGuiResourceReader]::GetUser($Process.Handle)
+        GdiObjects = [ClipLumeGuiResourceReader]::GetGdi($Process.Handle)
+        UserObjects = [ClipLumeGuiResourceReader]::GetUser($Process.Handle)
         Threads = $Process.Threads.Count
         Handles = $Process.HandleCount
     }

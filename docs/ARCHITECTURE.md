@@ -1,10 +1,10 @@
 # Architecture
 
-LiteShot is a WPF tray application targeting Windows 11 x64 and .NET 10. The app is intentionally split by responsibility without introducing extra projects or third-party production dependencies.
+ClipLume is a WPF tray application targeting Windows 11 x64 and .NET 10. The app is intentionally split by responsibility without introducing extra projects or third-party production dependencies.
 
 ## Project Layout
 
-- `src/LiteShot.App`
+- `src/ClipLume.App`
   - `Program.cs`: application composition root.
   - `Tray`: system tray icon and menu.
   - `Settings`: JSON settings and settings window.
@@ -17,7 +17,7 @@ LiteShot is a WPF tray application targeting Windows 11 x64 and .NET 10. The app
   - `Annotation`: non-destructive annotation model, renderer, and undo/redo.
   - `Geometry`: physical-pixel rectangles and DPI mapping.
   - `Output`: PNG encoding, clipboard output, cache files, and cleanup.
-- `tests/LiteShot.Tests`
+- `tests/ClipLume.Tests`
   - Discoverable MSTest suite for state, geometry, output, UI resources, and lifecycle behavior.
 - `scripts`
   - Icon generation, deterministic win-x64 publishing, clean packaging, and idle resource measurement.
@@ -60,18 +60,18 @@ The app uses `Clipboard.SetDataObject(dataObject, copy: true)` and finite retry 
 Cache files are stored in:
 
 ```text
-%LocalAppData%\LiteShot\ClipboardCache\
+%LocalAppData%\ClipLume\ClipboardCache\
 ```
 
 Logs are stored in:
 
 ```text
-%LocalAppData%\LiteShot\Logs\
+%LocalAppData%\ClipLume\Logs\
 ```
 
 Cleanup runs at startup and after output. There is no high-frequency background polling.
 
-All mutable user data is rooted under `%LocalAppData%\LiteShot`; published program folders are treated as read-only.
+All mutable user data is rooted under `%LocalAppData%\ClipLume`; published program folders are treated as read-only.
 
 ## Coordinates And DPI
 

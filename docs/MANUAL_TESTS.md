@@ -4,7 +4,7 @@ Run these tests on Windows 11 x64 using the latest self-contained package unless
 
 ## Startup And Tray
 
-1. Start LiteShot.
+1. Start ClipLume.
 2. Confirm no main window appears.
 3. Confirm a tray icon appears.
 4. Right-click the tray icon.
@@ -19,8 +19,8 @@ Run these tests on Windows 11 x64 using the latest self-contained package unless
 
 ## Single Instance
 
-1. Start LiteShot.
-2. Start LiteShot again.
+1. Start ClipLume.
+2. Start ClipLume again.
 3. Confirm a second resident process does not remain.
 4. Confirm the existing instance starts one capture session.
 
@@ -29,22 +29,22 @@ Run these tests on Windows 11 x64 using the latest self-contained package unless
 1. Open `设置`.
 2. Change the hotkey from `Ctrl+Alt+A` to `Alt+A`.
 3. Save settings.
-4. Restart LiteShot.
-5. Confirm `%LocalAppData%\LiteShot\settings.json` exists.
+4. Restart ClipLume.
+5. Confirm `%LocalAppData%\ClipLume\settings.json` exists.
 6. Confirm `Alt+A` starts capture.
 7. Intentionally corrupt `settings.json`.
-8. Restart LiteShot.
+8. Restart ClipLume.
 9. Confirm the app does not crash and falls back to defaults.
 
 ## Hotkey Conflict
 
 1. Configure a hotkey known to be used by another app.
 2. Save settings.
-3. Confirm LiteShot shows a clear failure message instead of silently failing.
+3. Confirm ClipLume shows a clear failure message instead of silently failing.
 
 ## File Explorer Paste Test
 
-1. Start LiteShot.
+1. Start ClipLume.
 2. Use `复制测试图片` or finish a real capture.
 3. Open a writable directory in File Explorer.
 4. Press `Ctrl+V`.
@@ -52,7 +52,7 @@ Run these tests on Windows 11 x64 using the latest self-contained package unless
 
 ## Windows Desktop Paste Test
 
-1. Start LiteShot.
+1. Start ClipLume.
 2. Use `复制测试图片` or finish a real capture.
 3. Focus the Windows desktop.
 4. Press `Ctrl+V`.
@@ -60,7 +60,7 @@ Run these tests on Windows 11 x64 using the latest self-contained package unless
 
 ## Paint Or Word Image Paste Test
 
-1. Start LiteShot.
+1. Start ClipLume.
 2. Use `复制测试图片` or finish a real capture.
 3. Open Paint, Word, or another image-aware editor.
 4. Press `Ctrl+V`.
@@ -76,7 +76,7 @@ Run at least one of these:
 
 Steps:
 
-1. Start LiteShot.
+1. Start ClipLume.
 2. Use `复制测试图片` or finish a real capture.
 3. Focus a chat message input.
 4. Press `Ctrl+V`.
@@ -120,7 +120,7 @@ For each combination:
 2. Select on each monitor.
 3. Select across monitor edges only where the UI permits.
 4. Confirm the saved/copied image matches the selected physical pixels.
-5. Change monitor topology during capture and confirm LiteShot cancels safely or remains stable.
+5. Change monitor topology during capture and confirm ClipLume cancels safely or remains stable.
 
 ## Annotation
 
@@ -147,21 +147,21 @@ For each combination:
 
 1. Open settings.
 2. Enable startup.
-3. Confirm `HKEY_CURRENT_USER\Software\Microsoft\Windows\CurrentVersion\Run` contains `LiteShot`.
+3. Confirm `HKEY_CURRENT_USER\Software\Microsoft\Windows\CurrentVersion\Run` contains `ClipLume`.
 4. Confirm the command includes `--startup`.
 5. Disable startup.
 6. Confirm the registry value is removed.
-7. Start LiteShot with `--startup`.
+7. Start ClipLume with `--startup`.
 8. Confirm no settings window opens and no capture starts automatically.
 
 ## Cache And Logs
 
 1. Use `打开缓存目录`.
-2. Confirm the directory is `%LocalAppData%\LiteShot\ClipboardCache\`.
+2. Confirm the directory is `%LocalAppData%\ClipLume\ClipboardCache\`.
 3. Copy or capture multiple images.
 4. Confirm files are named like `Screenshot_yyyyMMdd_HHmmss_fff.png`.
 5. Confirm recent clipboard-referenced files are not immediately deleted.
-6. Confirm logs are under `%LocalAppData%\LiteShot\Logs\`.
+6. Confirm logs are under `%LocalAppData%\ClipLume\Logs\`.
 7. Confirm logs do not contain screenshot content, file content, user text input, or private clipboard data.
 
 ## Privacy And Permissions
@@ -251,25 +251,25 @@ Run this section at 100%, 125%, 150%, and 200% display scaling.
 
 ## P2 Release Package Acceptance
 
-1. Extract `LiteShot-1.0.0-win-x64-self-contained.zip` to a path containing Chinese characters and spaces.
-2. Run `LiteShot.exe` and confirm no administrator prompt, installer, console, settings window, or capture overlay appears.
-3. Confirm the formal LiteShot tray icon appears, remains clear on both light and dark taskbars after restarting the app, and has tooltip `LiteShot`.
-4. Open Settings and confirm its title bar uses the formal LiteShot app icon.
+1. Extract `ClipLume-1.0.0-win-x64-self-contained.zip` to a path containing Chinese characters and spaces.
+2. Run `ClipLume.exe` and confirm no administrator prompt, installer, console, settings window, or capture overlay appears.
+3. Confirm the formal ClipLume tray icon appears, remains clear on both light and dark taskbars after restarting the app, and has tooltip `ClipLume`.
+4. Open Settings and confirm its title bar uses the formal ClipLume app icon.
 5. Open Task Manager and File Explorer Properties and confirm the process/EXE icon and version information are present.
 6. Exit from the tray and confirm the process ends and the tray icon does not leave a persistent ghost.
 7. Run the framework-dependent package on a machine with .NET 10 Desktop Runtime x64 and confirm equivalent behavior.
 8. Run the self-contained package on a clean Windows 11 x64 machine without relying on a separately installed .NET runtime.
-9. Place the extracted program folder in a location where the current user cannot write, then confirm startup, capture, settings, cache, and logs still use `%LocalAppData%\LiteShot`.
+9. Place the extracted program folder in a location where the current user cannot write, then confirm startup, capture, settings, cache, and logs still use `%LocalAppData%\ClipLume`.
 10. Confirm neither ZIP contains PDBs, tests, source files, scripts, settings, logs, screenshots, `obj`, `TestResults`, or Git files.
 
 ## P2 Startup And Portability
 
-1. Enable startup and verify the Run value quotes the current `LiteShot.exe` path and ends with `--startup`.
-2. Restart Windows and confirm LiteShot enters the tray without opening Settings or starting capture.
+1. Enable startup and verify the Run value quotes the current `ClipLume.exe` path and ends with `--startup`.
+2. Restart Windows and confirm ClipLume enters the tray without opening Settings or starting capture.
 3. Disable startup and confirm the Run value is removed.
-4. Move LiteShot to a different folder, run it, toggle startup off and on, and confirm the Run value updates to the new quoted path.
+4. Move ClipLume to a different folder, run it, toggle startup off and on, and confirm the Run value updates to the new quoted path.
 5. Start the app repeatedly, including once with `--startup`, and confirm only one resident process remains and startup mode does not trigger capture.
-6. Exit and confirm no LiteShot or helper process remains.
+6. Exit and confirm no ClipLume or helper process remains.
 
 ## P2 Idle And Lifecycle
 

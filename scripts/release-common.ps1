@@ -5,12 +5,12 @@ $script:RepositoryRoot = [System.IO.Path]::GetFullPath(
     [System.IO.Path]::Combine($PSScriptRoot, ".."))
 $script:SolutionPath = [System.IO.Path]::Combine(
     $script:RepositoryRoot,
-    "LiteShot.sln")
+    "ClipLume.sln")
 $script:ProjectPath = [System.IO.Path]::Combine(
     $script:RepositoryRoot,
     "src",
-    "LiteShot.App",
-    "LiteShot.App.csproj")
+    "ClipLume.App",
+    "ClipLume.App.csproj")
 
 function Assert-RepositoryRoot {
     $current = [System.IO.Path]::GetFullPath((Get-Location).Path)
@@ -18,7 +18,7 @@ function Assert-RepositoryRoot {
         -not [System.StringComparer]::OrdinalIgnoreCase.Equals(
             $current.TrimEnd("\"),
             $script:RepositoryRoot.TrimEnd("\"))) {
-        throw "Run this script from the LiteShot repository root."
+        throw "Run this script from the ClipLume repository root."
     }
 }
 
@@ -56,7 +56,7 @@ function Invoke-ReleaseValidation {
         "-m:1")
 }
 
-function Invoke-LiteShotPublish {
+function Invoke-ClipLumePublish {
     param(
         [Parameter(Mandatory)]
         [bool]$SelfContained,
@@ -156,7 +156,7 @@ function Assert-CleanPackageContent {
     }
 }
 
-function New-LiteShotPackage {
+function New-ClipLumePackage {
     param(
         [Parameter(Mandatory)]
         [string]$SourceDirectory,

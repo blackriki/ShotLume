@@ -1,6 +1,6 @@
-# LiteShot
+# ClipLume
 
-LiteShot is a lightweight Windows 11 x64 screenshot tool built with C#, .NET 10, and WPF. It stays in the system tray, captures with a global hotkey, and keeps all screenshots on the local computer.
+ClipLume is a lightweight Windows 11 x64 screenshot tool built with C#, .NET 10, and WPF. It stays in the system tray, captures with a global hotkey, and keeps all screenshots on the local computer.
 
 ## Features
 
@@ -15,7 +15,7 @@ LiteShot is a lightweight Windows 11 x64 screenshot tool built with C#, .NET 10,
 - Current-user startup through the Windows Run key.
 - Seven-day/200 MB cache cleanup and size-limited local logs.
 
-LiteShot has no networking, telemetry, upload, account, cloud, OCR, long screenshot, recording, screenshot history, AI processing, or global `Ctrl+V` interception.
+ClipLume has no networking, telemetry, upload, account, cloud, OCR, long screenshot, recording, screenshot history, AI processing, or global `Ctrl+V` interception.
 
 ## Requirements
 
@@ -38,11 +38,11 @@ Self-contained package:
 ## Build And Test
 
 ```powershell
-dotnet restore LiteShot.sln
-dotnet build LiteShot.sln -c Debug
-dotnet test LiteShot.sln -c Debug
-dotnet build LiteShot.sln -c Release
-dotnet test LiteShot.sln -c Release
+dotnet restore ClipLume.sln
+dotnet build ClipLume.sln -c Debug
+dotnet test ClipLume.sln -c Debug
+dotnet build ClipLume.sln -c Release
+dotnet test ClipLume.sln -c Release
 ```
 
 The test project uses MSTest. Test-only NuGet packages are not referenced by the production app.
@@ -52,10 +52,10 @@ The test project uses MSTest. Test-only NuGet packages are not referenced by the
 From source:
 
 ```powershell
-dotnet run --project src/LiteShot.App/LiteShot.App.csproj -c Debug
+dotnet run --project src/ClipLume.App/ClipLume.App.csproj -c Debug
 ```
 
-From a published package, extract the whole ZIP and run `LiteShot.exe`. Startup shows only the tray icon; it does not open a main window or start capture automatically.
+From a published package, extract the whole ZIP and run `ClipLume.exe`. Startup shows only the tray icon; it does not open a main window or start capture automatically.
 
 ## Shortcuts
 
@@ -68,17 +68,19 @@ From a published package, extract the whole ZIP and run `LiteShot.exe`. Startup 
 
 ## Local Data
 
-- Settings: `%LocalAppData%\LiteShot\settings.json`
-- Screenshot cache: `%LocalAppData%\LiteShot\ClipboardCache\`
-- Logs: `%LocalAppData%\LiteShot\Logs\`
+- Settings: `%LocalAppData%\ClipLume\settings.json`
+- Screenshot cache: `%LocalAppData%\ClipLume\ClipboardCache\`
+- Logs: `%LocalAppData%\ClipLume\Logs\`
 
-LiteShot does not write user settings, logs, or screenshot cache into the program directory. The cache files are intentionally retained so FileDrop clipboard data remains useful after the app exits.
+ClipLume does not write user settings, logs, or screenshot cache into the program directory. The cache files are intentionally retained so FileDrop clipboard data remains useful after the app exits.
+
+When upgrading from the former LiteShot name, ClipLume copies an existing LiteShot settings file on first launch and replaces the old current-user startup entry. The old screenshot cache is left in place so clipboard FileDrop paths remain valid.
 
 ## Version
 
-In File Explorer, open `LiteShot.exe` Properties and check the Details tab. Release metadata uses:
+In File Explorer, open `ClipLume.exe` Properties and check the Details tab. Release metadata uses:
 
-- Product: `LiteShot`
+- Product: `ClipLume`
 - Version: `1.0.0`
 - File version: `1.0.0.0`
 - Informational version: `1.0.0+<short-commit>`
@@ -99,23 +101,23 @@ Outputs:
 
 - `artifacts/publish/framework-dependent/win-x64/`
 - `artifacts/publish/self-contained/win-x64/`
-- `artifacts/packages/LiteShot-1.0.0-win-x64-framework-dependent.zip`
-- `artifacts/packages/LiteShot-1.0.0-win-x64-self-contained.zip`
+- `artifacts/packages/ClipLume-1.0.0-win-x64-framework-dependent.zip`
+- `artifacts/packages/ClipLume-1.0.0-win-x64-self-contained.zip`
 
 See [docs/RELEASE.md](docs/RELEASE.md) for the full release and rollback procedure.
 
 ## Uninstall
 
-1. Exit LiteShot from the tray.
+1. Exit ClipLume from the tray.
 2. Disable `开机自动启动` in Settings before deleting the app.
 3. Delete the extracted program directory.
-4. Optionally delete `%LocalAppData%\LiteShot` to remove settings, cache, and logs.
+4. Optionally delete `%LocalAppData%\ClipLume` to remove settings, cache, and logs.
 
-LiteShot does not require an administrator-level uninstaller.
+ClipLume does not require an administrator-level uninstaller.
 
 ## Known Limits
 
 - Window snapping may miss unusual custom or protected windows; free selection remains available.
 - Mixed-DPI, monitor-topology changes, taskbar theme changes, real Windows restart, and read-only deployment folders require final manual verification.
 - File Explorer, desktop, Paint/Word, QQ, and WeChat paste behavior requires manual verification in those applications.
-- The tray glyph selects a light or dark resource at startup; changing the Windows taskbar theme while LiteShot is running requires an app restart to refresh it.
+- The tray glyph selects a light or dark resource at startup; changing the Windows taskbar theme while ClipLume is running requires an app restart to refresh it.

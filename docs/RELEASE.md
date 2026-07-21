@@ -1,4 +1,4 @@
-# LiteShot Release Guide
+# ClipLume Release Guide
 
 ## Environment
 
@@ -12,7 +12,7 @@
 Run every command from the repository root. Restore test packages before an offline release validation:
 
 ```powershell
-dotnet restore LiteShot.sln
+dotnet restore ClipLume.sln
 ```
 
 ## Package Types
@@ -35,12 +35,12 @@ Both packages target `net10.0-windows` and `win-x64`. V1 deliberately disables t
 ## Validate
 
 ```powershell
-dotnet clean LiteShot.sln
-dotnet restore LiteShot.sln
-dotnet build LiteShot.sln -c Debug
-dotnet test LiteShot.sln -c Debug
-dotnet build LiteShot.sln -c Release
-dotnet test LiteShot.sln -c Release
+dotnet clean ClipLume.sln
+dotnet restore ClipLume.sln
+dotnet build ClipLume.sln -c Debug
+dotnet test ClipLume.sln -c Debug
+dotnet build ClipLume.sln -c Release
+dotnet test ClipLume.sln -c Release
 ```
 
 All builds must report 0 errors and 0 warnings. All discovered tests must pass without skips.
@@ -65,11 +65,11 @@ Each publish entry point performs a Release build and test first, removes its ol
 ## Package Outputs
 
 ```text
-artifacts/packages/LiteShot-1.0.0-win-x64-framework-dependent.zip
-artifacts/packages/LiteShot-1.0.0-win-x64-self-contained.zip
+artifacts/packages/ClipLume-1.0.0-win-x64-framework-dependent.zip
+artifacts/packages/ClipLume-1.0.0-win-x64-self-contained.zip
 ```
 
-The ZIP root contains only files needed to run `LiteShot.exe`. `artifacts/` is ignored by Git.
+The ZIP root contains only files needed to run `ClipLume.exe`. `artifacts/` is ignored by Git.
 
 ## Resource Measurement
 
@@ -77,7 +77,7 @@ Measure an already built executable at approximately 10 and 60 idle seconds:
 
 ```powershell
 powershell.exe -NoProfile -ExecutionPolicy Bypass -File scripts\measure-idle-resources.ps1 `
-  -ExePath src\LiteShot.App\bin\Debug\net10.0-windows\win-x64\LiteShot.exe `
+  -ExePath src\ClipLume.App\bin\Debug\net10.0-windows\win-x64\ClipLume.exe `
   -OutputPath artifacts\metrics\debug-idle.json
 ```
 
@@ -98,7 +98,7 @@ The samples show no linear idle growth. These values are a local baseline, not a
 
 For a later release:
 
-1. Update `Version`, `AssemblyVersion`, and `FileVersion` in `src/LiteShot.App/LiteShot.App.csproj`.
+1. Update `Version`, `AssemblyVersion`, and `FileVersion` in `src/ClipLume.App/ClipLume.App.csproj`.
 2. Update package names in `scripts/package-release.ps1`.
 3. Update README and this guide.
 4. Clean and rebuild so generated assembly metadata refreshes.
@@ -109,7 +109,7 @@ Do not invent a Company value. `GenerateAssemblyCompanyAttribute` is disabled.
 ## Pre-Release Checklist
 
 1. `git status` contains only intended source/document changes.
-2. The accepted UI baseline tag `liteshot-ui-v1-accepted` exists.
+2. The accepted UI baseline tag `liteshot-ui-v1-accepted` exists under the former product name.
 3. Debug and Release build/test pass with 0 errors and 0 warnings.
 4. Both publish directories and ZIP packages are regenerated.
 5. ZIP contents pass the exclusion policy.
@@ -123,7 +123,7 @@ Do not invent a Company value. `GenerateAssemblyCompanyAttribute` is disabled.
 Suggested release tag after user acceptance:
 
 ```powershell
-git tag liteshot-v1.0.0
+git tag cliplume-v1.0.0
 ```
 
 Do not create or push that release tag until acceptance is complete.
@@ -131,9 +131,9 @@ Do not create or push that release tag until acceptance is complete.
 To inspect or rebuild the accepted UI baseline without altering the current branch:
 
 ```powershell
-git worktree add ..\LiteShot-ui-baseline liteshot-ui-v1-accepted
+git worktree add ..\ClipLume-ui-baseline liteshot-ui-v1-accepted
 ```
 
-To roll back a distributed test build, stop LiteShot, replace the extracted folder with a previously accepted ZIP, and toggle startup off/on so the Run value points to the active executable. User settings remain under `%LocalAppData%\LiteShot`.
+To roll back a distributed test build, stop ClipLume, replace the extracted folder with a previously accepted ZIP, and toggle startup off/on so the Run value points to the active executable. User settings remain under `%LocalAppData%\ClipLume`.
 
 This repository workflow creates local commits and artifacts only. It does not push, upload, or publish to a network service.
