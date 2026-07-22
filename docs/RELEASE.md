@@ -145,4 +145,5 @@ git worktree add ..\ShotLume-ui-baseline liteshot-ui-v1-accepted
 
 To roll back a distributed test build, stop ShotLume, replace the extracted folder with a previously accepted ZIP, and toggle startup off/on so the Run value points to the active executable. User settings remain under `%LocalAppData%\ShotLume`.
 
-This repository workflow creates local commits and artifacts only. It does not push, upload, or publish to a network service.
+The release scripts create local artifacts only. GitHub publishing remains a
+separate, explicit step performed after local validation.
