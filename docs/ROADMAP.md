@@ -56,7 +56,9 @@ Status: implementation complete; final user release acceptance remains.
 - Clean ZIP packaging under ignored `artifacts/`.
 - Automated resource/lifecycle regression and idle resource measurement script.
 
-The framework-dependent 1.0.0 package has been generated locally. The current offline machine does not contain the two win-x64 runtime packs required by `dotnet publish --self-contained`; the self-contained script correctly returns `NETSDK1112` instead of downloading or creating an incomplete package.
+Both framework-dependent and self-contained 1.0.0 win-x64 packages have been
+generated and validated locally. The self-contained package carries the .NET 10
+desktop runtime and does not require a separately installed runtime.
 
 ## Out Of Scope
 

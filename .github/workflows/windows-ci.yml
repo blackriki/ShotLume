@@ -1,0 +1,52 @@
+name: Windows CI
+
+on:
+  push:
+    branches: [main, master]
+  pull_request:
+    branches: [main, master]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build-test-package:
+    runs-on: windows-latest
+    timeout-minutes: 30
+
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+
+      - name: Set up .NET 10
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 10.0.x
+
+      - name: Restore
+        run: dotnet restore ShotLume.sln -r win-x64
+
+      - name: Build Debug
+        run: dotnet build ShotLume.sln -c Debug --no-restore -warnaserror
+
+      - name: Test Debug
+        run: dotnet test ShotLume.sln -c Debug --no-build --no-restore
+
+      - name: Build Release
+        run: dotnet build ShotLume.sln -c Release --no-restore -warnaserror
+
+      - name: Test Release
+        run: dotnet test ShotLume.sln -c Release --no-build --no-restore
+
+      - name: Package win-x64 releases
+        shell: powershell
+        run: ./scripts/package-release.ps1
+
+      - name: Upload release packages
+        uses: actions/upload-artifact@v4
+        with:
+          name: ShotLume-1.0.0-win-x64
+          path: artifacts/packages/*.zip
+          if-no-files-found: error
+          retention-days: 14

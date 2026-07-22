@@ -9,10 +9,11 @@
 - No administrator permission
 - No upload, push, installer, signing, or network publishing step
 
-Run every command from the repository root. Restore test packages before an offline release validation:
+Run every command from the repository root. Restore test packages and the
+win-x64 runtime packs before release validation:
 
 ```powershell
-dotnet restore ShotLume.sln
+dotnet restore ShotLume.sln -r win-x64
 ```
 
 ## Package Types
@@ -31,6 +32,14 @@ Self-contained:
 - Offline publishing requires the .NET 10 win-x64 runtime packs to already exist in the local NuGet cache. The script returns nonzero rather than downloading them or assembling a package from shared runtime files.
 
 Both packages target `net10.0-windows` and `win-x64`. V1 deliberately disables trimming, single-file publishing, and Native AOT.
+
+## Continuous Integration
+
+`.github/workflows/windows-ci.yml` runs on pushes and pull requests targeting
+`main` or `master`, and can also be started manually. It restores .NET 10
+win-x64 dependencies, builds and tests Debug and Release with warnings treated
+as errors, runs the existing release package validation, and uploads both ZIP
+files as a 14-day workflow artifact. It does not publish a GitHub Release.
 
 ## Validate
 

@@ -407,6 +407,35 @@ public sealed class ReleaseMetadataTests
     }
 
     [TestMethod]
+    public void RepositoryContainsMitLicense()
+    {
+        var license = File.ReadAllText(Path.Combine(RepositoryRoot(), "LICENSE"));
+
+        StringAssert.StartsWith(license, "MIT License");
+        StringAssert.Contains(license, "Copyright (c) 2026 ShotLume contributors");
+        StringAssert.Contains(license, "THE SOFTWARE IS PROVIDED \"AS IS\"");
+    }
+
+    [TestMethod]
+    public void WindowsCiBuildsTestsAndPackagesBothReleaseVariants()
+    {
+        var workflow = File.ReadAllText(Path.Combine(
+            RepositoryRoot(),
+            ".github",
+            "workflows",
+            "windows-ci.yml"));
+
+        StringAssert.Contains(workflow, "runs-on: windows-latest");
+        StringAssert.Contains(workflow, "dotnet-version: 10.0.x");
+        StringAssert.Contains(workflow, "dotnet build ShotLume.sln -c Debug");
+        StringAssert.Contains(workflow, "dotnet test ShotLume.sln -c Debug");
+        StringAssert.Contains(workflow, "dotnet build ShotLume.sln -c Release");
+        StringAssert.Contains(workflow, "dotnet test ShotLume.sln -c Release");
+        StringAssert.Contains(workflow, "./scripts/package-release.ps1");
+        StringAssert.Contains(workflow, "actions/upload-artifact@v4");
+    }
+
+    [TestMethod]
     public void PublishScriptReturnsNonZeroOutsideRepositoryRoot()
     {
         using var directory = TestDirectory.Create();

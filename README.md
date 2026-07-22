@@ -92,6 +92,7 @@ The startup log records the product version and short commit hash.
 Run from the repository root:
 
 ```powershell
+dotnet restore ShotLume.sln -r win-x64
 powershell.exe -NoProfile -ExecutionPolicy Bypass -File scripts\publish-framework-dependent.ps1
 powershell.exe -NoProfile -ExecutionPolicy Bypass -File scripts\publish-self-contained.ps1
 powershell.exe -NoProfile -ExecutionPolicy Bypass -File scripts\package-release.ps1
@@ -105,6 +106,8 @@ Outputs:
 - `artifacts/packages/ShotLume-1.0.0-win-x64-self-contained.zip`
 
 See [docs/RELEASE.md](docs/RELEASE.md) for the full release and rollback procedure.
+GitHub Actions runs the same Debug/Release validation and uploads both ZIP files
+as a workflow artifact.
 
 ## Uninstall
 
@@ -114,6 +117,10 @@ See [docs/RELEASE.md](docs/RELEASE.md) for the full release and rollback procedu
 4. Optionally delete `%LocalAppData%\ShotLume` to remove settings, cache, and logs.
 
 ShotLume does not require an administrator-level uninstaller.
+
+## License
+
+ShotLume is released under the [MIT License](LICENSE).
 
 ## Known Limits
 
