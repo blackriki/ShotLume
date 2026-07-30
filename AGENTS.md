@@ -22,6 +22,18 @@ Run:
 dotnet run --project src/ShotLume.App/ShotLume.App.csproj -c Debug
 ```
 
+## Windows PowerShell And Encoding
+
+- Prefer PowerShell 7 for Windows scripts and commands:
+  `C:\Program Files\PowerShell\7\pwsh.exe`
+- Store text files as UTF-8 without BOM.
+- When writing JSON, Markdown, source code, or logs, do not rely on the
+  default encoding of Windows PowerShell 5.1.
+- Invoke `powershell.exe` explicitly only when a legacy Windows module
+  genuinely requires it.
+- Before running a long script, output `$PSVersionTable.PSVersion` and
+  `$PSHOME` to confirm the active PowerShell environment.
+
 ## Code Style
 
 - Use C# with nullable reference types enabled.
