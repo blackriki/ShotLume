@@ -370,6 +370,21 @@ public sealed class ScreenshotSession
 
         State = ScreenshotSessionState.Completing;
         Completed?.Invoke(this, EventArgs.Empty);
+        return State == ScreenshotSessionState.Completing;
+    }
+
+    public bool ResumeAfterCompletionFailure()
+    {
+        if (State != ScreenshotSessionState.Completing)
+        {
+            return false;
+        }
+
+        State = Tool == AnnotationTool.Select
+            ? ScreenshotSessionState.RegionReady
+            : ScreenshotSessionState.AnnotationReady;
+        Log("CompletionFailed");
+        Changed?.Invoke(this, EventArgs.Empty);
         return true;
     }
 

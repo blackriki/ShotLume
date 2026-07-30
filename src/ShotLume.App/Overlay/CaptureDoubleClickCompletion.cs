@@ -35,3 +35,44 @@ internal static class CaptureDoubleClickCompletion
         return session.Complete();
     }
 }
+
+internal sealed class CaptureDoubleClickCommitGate
+{
+    private CaptureDoubleClickContext? _pendingContext;
+
+    public bool IsPending => _pendingContext is not null;
+
+    public bool TryArm(
+        ScreenshotSession session,
+        CaptureDoubleClickContext context)
+    {
+        if (!CaptureDoubleClickCompletion.CanComplete(session, context))
+        {
+            return false;
+        }
+
+        _pendingContext = context;
+        return true;
+    }
+
+    public bool TryCommit(
+        ScreenshotSession session,
+        Action clearTransientInput)
+    {
+        if (_pendingContext is not { } context)
+        {
+            return false;
+        }
+
+        _pendingContext = null;
+        return CaptureDoubleClickCompletion.TryComplete(
+            session,
+            context,
+            clearTransientInput);
+    }
+
+    public void Reset()
+    {
+        _pendingContext = null;
+    }
+}

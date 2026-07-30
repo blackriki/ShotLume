@@ -32,6 +32,7 @@ public sealed class OverlayWindow : Window
     private readonly ScreenshotSession _session;
     private readonly MonitorInfo _monitor;
     private readonly WindowHitTestService _windowHitTestService;
+    private readonly CaptureDoubleClickCommitGate _doubleClickCommitGate = new();
     private readonly Canvas _canvas = new() { ClipToBounds = true };
     private readonly ShapePath _dimVisual = new() { IsHitTestVisible = false };
     private readonly Rectangle _selectionVisual = new() { Fill = Brushes.Transparent, IsHitTestVisible = false };
@@ -140,6 +141,7 @@ public sealed class OverlayWindow : Window
         MouseMove += OnMouseMove;
         MouseUp += OnMouseUp;
         PreviewMouseLeftButtonDown += OnPreviewMouseLeftButtonDown;
+        PreviewMouseLeftButtonUp += OnPreviewMouseLeftButtonUp;
         PreviewMouseRightButtonDown += OnPreviewMouseRightButtonDown;
         PreviewMouseRightButtonUp += OnPreviewMouseRightButtonUp;
         ContextMenuOpening += OnContextMenuOpening;
@@ -162,6 +164,12 @@ public sealed class OverlayWindow : Window
 
     private void OnClosed(object? sender, EventArgs e)
     {
+        _doubleClickCommitGate.Reset();
+        if (Mouse.Captured == this)
+        {
+            ReleaseMouseCapture();
+        }
+
         _session.Changed -= OnSessionChanged;
         Closed -= OnClosed;
     }
@@ -570,17 +578,35 @@ public sealed class OverlayWindow : Window
                 || _penPoints is not null
                 || _session.State == ScreenshotSessionState.DrawingAnnotation,
             HasActiveTextEditor: _textEditor is not null);
-        if (!CaptureDoubleClickCompletion.CanComplete(_session, context))
+        if (!_doubleClickCommitGate.TryArm(_session, context))
         {
             return;
         }
 
         e.Handled = true;
-        CaptureDoubleClickCompletion.TryComplete(_session, context, () =>
+        Mouse.Capture(this, CaptureMode.SubTree);
+    }
+
+    private void OnPreviewMouseLeftButtonUp(object sender, MouseButtonEventArgs e)
+    {
+        if (e.ChangedButton != MouseButton.Left || !_doubleClickCommitGate.IsPending)
         {
-            _penPoints = null;
-            _session.SetPreviewAnnotation(null);
-        });
+            return;
+        }
+
+        e.Handled = true;
+        if (Mouse.Captured == this)
+        {
+            ReleaseMouseCapture();
+        }
+
+        Dispatcher.BeginInvoke(
+            System.Windows.Threading.DispatcherPriority.Background,
+            () => _doubleClickCommitGate.TryCommit(_session, () =>
+            {
+                _penPoints = null;
+                _session.SetPreviewAnnotation(null);
+            }));
     }
 
     private void OnMouseDown(object sender, MouseButtonEventArgs e)

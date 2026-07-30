@@ -621,6 +621,64 @@ public sealed class ScreenshotSessionTests
     }
 
     [TestMethod]
+    public void DoubleClickCommitGateDefersCompletionUntilPointerUpCommit()
+    {
+        var session = CreateReadySession();
+        var gate = new CaptureDoubleClickCommitGate();
+        var completed = false;
+        session.Completed += (_, _) => completed = true;
+
+        Assert.IsTrue(gate.TryArm(session, ValidDoubleClick()));
+        Assert.IsTrue(gate.IsPending);
+        Assert.IsFalse(completed);
+        Assert.AreEqual(ScreenshotSessionState.RegionReady, session.State);
+
+        Assert.IsTrue(gate.TryCommit(session, static () => { }));
+        Assert.IsFalse(gate.IsPending);
+        Assert.IsTrue(completed);
+        Assert.AreEqual(ScreenshotSessionState.Completing, session.State);
+    }
+
+    [TestMethod]
+    public void DoubleClickCommitGateResetDiscardsPendingCompletion()
+    {
+        var session = CreateReadySession();
+        var gate = new CaptureDoubleClickCommitGate();
+
+        Assert.IsTrue(gate.TryArm(session, ValidDoubleClick()));
+        gate.Reset();
+
+        Assert.IsFalse(gate.TryCommit(
+            session,
+            () => Assert.Fail("A reset completion must not commit.")));
+        Assert.AreEqual(ScreenshotSessionState.RegionReady, session.State);
+    }
+
+    [TestMethod]
+    public void DoubleClickCommitGateRejectsInvalidInputBeforePointerUp()
+    {
+        var session = CreateReadySession();
+        var gate = new CaptureDoubleClickCommitGate();
+
+        Assert.IsFalse(gate.TryArm(
+            session,
+            ValidDoubleClick() with { IsUiInput = true }));
+        Assert.IsFalse(gate.IsPending);
+        Assert.AreEqual(ScreenshotSessionState.RegionReady, session.State);
+    }
+
+    [TestMethod]
+    public void CompletionFailureRestoresTheInteractiveSession()
+    {
+        var session = CreateReadySession();
+        session.Tool = AnnotationTool.Rectangle;
+        session.Completed += (_, _) => session.ResumeAfterCompletionFailure();
+
+        Assert.IsFalse(session.Complete());
+        Assert.AreEqual(ScreenshotSessionState.AnnotationReady, session.State);
+    }
+
+    [TestMethod]
     public void DoubleClickClearsTransientInputBeforeCompletion()
     {
         var session = CreateReadySession();
@@ -1584,6 +1642,12 @@ public sealed class OutputTests
             Assert.IsTrue(data.GetDataPresent(ClipboardService.PngFormat));
             Assert.IsTrue(data.GetDataPresent(DataFormats.Bitmap));
             Assert.IsTrue(data.GetDataPresent(DataFormats.FileDrop));
+            Assert.IsTrue(ClipboardService.ContainsPayload(
+                data,
+                "C:\\Temp\\Screenshot.png"));
+            Assert.IsFalse(ClipboardService.ContainsPayload(
+                data,
+                "C:\\Temp\\Another.png"));
         });
     }
 

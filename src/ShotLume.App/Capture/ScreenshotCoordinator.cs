@@ -86,14 +86,14 @@ public sealed class ScreenshotCoordinator
 
     private void Complete(ScreenshotSession session)
     {
+        if (session.Selection is not { IsEmpty: false } selection)
+        {
+            Cancel(session);
+            return;
+        }
+
         try
         {
-            if (session.Selection is not { IsEmpty: false } selection)
-            {
-                Cancel(session);
-                return;
-            }
-
             var cropped = GdiScreenCaptureService.Crop(session.Capture.Bitmap, session.Capture.Bounds, selection);
             var composed = PngImageFileService.Compose(cropped, session.Annotations);
             var output = new PngImageFileService(ShotLumePaths.ClipboardCacheDirectory);
@@ -106,11 +106,11 @@ public sealed class ScreenshotCoordinator
         catch (Exception ex)
         {
             _logger.Error("Capture completion failed.", ex);
+            session.ResumeAfterCompletionFailure();
+            return;
         }
-        finally
-        {
-            EndSession(session);
-        }
+
+        EndSession(session);
     }
 
     private void Cancel(ScreenshotSession session)

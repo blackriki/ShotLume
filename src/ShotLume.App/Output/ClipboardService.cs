@@ -7,6 +7,7 @@ namespace ShotLume.App.Output;
 public sealed class ClipboardService
 {
     public const string PngFormat = "PNG";
+    internal const int VerificationDelayMilliseconds = 120;
 
     public static DataObject CreateDataObject(BitmapSource bitmap, Stream pngStream, string filePath)
     {
@@ -35,12 +36,40 @@ public sealed class ClipboardService
             {
                 pngStream.Position = 0;
                 Clipboard.SetDataObject(dataObject, copy: true);
-                return;
+                Thread.Sleep(VerificationDelayMilliseconds);
+                if (ContainsPayload(Clipboard.GetDataObject(), payload.FilePath))
+                {
+                    return;
+                }
+
+                throw new COMException("Clipboard ownership verification failed.");
             }
             catch (COMException) when (attempt < maxAttempts)
             {
                 Thread.Sleep(80);
             }
         }
+    }
+
+    internal static bool ContainsPayload(IDataObject? dataObject, string filePath)
+    {
+        if (dataObject is null
+            || !dataObject.GetDataPresent(PngFormat, autoConvert: false)
+            || !dataObject.GetDataPresent(DataFormats.Bitmap, autoConvert: false)
+            || !dataObject.GetDataPresent(DataFormats.FileDrop, autoConvert: false))
+        {
+            return false;
+        }
+
+        if (dataObject.GetData(DataFormats.FileDrop, autoConvert: false) is not string[] files)
+        {
+            return false;
+        }
+
+        var expectedPath = Path.GetFullPath(filePath);
+        return files.Any(path => string.Equals(
+            Path.GetFullPath(path),
+            expectedPath,
+            StringComparison.OrdinalIgnoreCase));
     }
 }

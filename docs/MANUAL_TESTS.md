@@ -186,10 +186,11 @@ Run this section after every change to the capture overlay.
 10. Press `Ctrl+Z` and confirm the most recent add or delete operation is undone.
 11. Press `Ctrl+Y` and confirm the undone operation is restored.
 12. Activate select, rectangle, arrow, pen, text, and mosaic in turn; double-click inside the region and confirm capture completes without adding an annotation or text editor.
-13. Press `Esc` and right-click while editing text, drawing, using a tool, and selecting an annotation; confirm either input immediately exits the whole capture session and right-click does not open a desktop or application context menu.
-14. Click pen, delete, undo, and redo; confirm none of these actions creates a new capture region.
-15. Move a region containing annotations and confirm annotation coordinates remain fixed relative to the region.
-16. Click every toolbar control and confirm no selection or annotation is created underneath it.
+13. Repeat double-click completion near the Windows double-click timing boundary; confirm it either completes with pasteable image and FileDrop data or stays in capture mode, and never closes without usable clipboard output.
+14. Press `Esc` and right-click while editing text, drawing, using a tool, and selecting an annotation; confirm either input immediately exits the whole capture session and right-click does not open a desktop or application context menu.
+15. Click pen, delete, undo, and redo; confirm none of these actions creates a new capture region.
+16. Move a region containing annotations and confirm annotation coordinates remain fixed relative to the region.
+17. Click every toolbar control and confirm no selection or annotation is created underneath it.
 
 ## Capture UI Contextual Property Bar
 
