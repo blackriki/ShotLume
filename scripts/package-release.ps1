@@ -38,7 +38,7 @@ New-ShotLumePackage `
     -SourceDirectory $frameworkDirectory `
     -PackagePath ([System.IO.Path]::Combine(
         $packageDirectory,
-        "ShotLume-1.0.0-win-x64-framework-dependent.zip"))
+        "ShotLume-1.0.1-win-x64-framework-dependent.zip"))
 
 Invoke-ShotLumePublish `
     -SelfContained $true `
@@ -47,4 +47,4 @@ New-ShotLumePackage `
     -SourceDirectory $selfContainedDirectory `
     -PackagePath ([System.IO.Path]::Combine(
         $packageDirectory,
-        "ShotLume-1.0.0-win-x64-self-contained.zip"))
+        "ShotLume-1.0.1-win-x64-self-contained.zip"))

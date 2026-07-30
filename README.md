@@ -53,7 +53,7 @@ ShotLume 是使用 C#、.NET 10 和 WPF 开发的 Windows 11 x64 截图工具。
 ## 快速开始
 
 1. 打开 [最新 Release](https://github.com/blackriki/ShotLume/releases/latest)。
-2. 下载 `ShotLume-1.0.0-win-x64-self-contained.zip`。
+2. 下载 `ShotLume-1.0.1-win-x64-self-contained.zip`。
 3. 解压完整 ZIP，运行 `ShotLume.exe`。
 4. 在系统托盘中找到 ShotLume，或按 `Ctrl+Alt+A` 开始截图。
 
@@ -173,15 +173,15 @@ scripts/
 
 ```powershell
 dotnet restore ShotLume.sln -r win-x64
-powershell.exe -NoProfile -ExecutionPolicy Bypass -File scripts\package-release.ps1
+pwsh -NoProfile -File scripts\package-release.ps1
 ```
 
 输出：
 
-- `artifacts/packages/ShotLume-1.0.0-win-x64-self-contained.zip`
-- `artifacts/packages/ShotLume-1.0.0-win-x64-framework-dependent.zip`
+- `artifacts/packages/ShotLume-1.0.1-win-x64-self-contained.zip`
+- `artifacts/packages/ShotLume-1.0.1-win-x64-framework-dependent.zip`
 
-GitHub Actions 会在 `main` 分支的 push、pull request 和手动触发时执行 Debug/Release 构建、116 项自动化测试及两个 win-x64 发布包的生成。
+GitHub Actions 会在 `main` 分支的 push、pull request 和手动触发时执行 Debug/Release 构建、120 项自动化测试及两个 win-x64 发布包的生成。
 
 ## 卸载
 

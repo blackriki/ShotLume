@@ -4,7 +4,7 @@
 
 - Windows 11 x64
 - .NET 10 SDK
-- PowerShell 5.1 or newer
+- PowerShell 7
 - Git for informational version metadata
 - No administrator permission
 - No upload, push, installer, signing, or network publishing step
@@ -59,14 +59,14 @@ All builds must report 0 errors and 0 warnings. All discovered tests must pass w
 Individual variants:
 
 ```powershell
-powershell.exe -NoProfile -ExecutionPolicy Bypass -File scripts\publish-framework-dependent.ps1
-powershell.exe -NoProfile -ExecutionPolicy Bypass -File scripts\publish-self-contained.ps1
+pwsh -NoProfile -File scripts\publish-framework-dependent.ps1
+pwsh -NoProfile -File scripts\publish-self-contained.ps1
 ```
 
 Publish and package both variants:
 
 ```powershell
-powershell.exe -NoProfile -ExecutionPolicy Bypass -File scripts\package-release.ps1
+pwsh -NoProfile -File scripts\package-release.ps1
 ```
 
 Each publish entry point performs a Release build and test first, removes its old output directory, publishes an ordinary WPF application folder, and prints its file list and total bytes. The package script validates that publish folders contain no user data, PDBs, tests, source/repository directories, logs, caches, or prior ZIPs.
@@ -74,8 +74,8 @@ Each publish entry point performs a Release build and test first, removes its ol
 ## Package Outputs
 
 ```text
-artifacts/packages/ShotLume-1.0.0-win-x64-framework-dependent.zip
-artifacts/packages/ShotLume-1.0.0-win-x64-self-contained.zip
+artifacts/packages/ShotLume-1.0.1-win-x64-framework-dependent.zip
+artifacts/packages/ShotLume-1.0.1-win-x64-self-contained.zip
 ```
 
 The ZIP root contains only files needed to run `ShotLume.exe`. `artifacts/` is ignored by Git.
@@ -85,7 +85,7 @@ The ZIP root contains only files needed to run `ShotLume.exe`. `artifacts/` is i
 Measure an already built executable at approximately 10 and 60 idle seconds:
 
 ```powershell
-powershell.exe -NoProfile -ExecutionPolicy Bypass -File scripts\measure-idle-resources.ps1 `
+pwsh -NoProfile -File scripts\measure-idle-resources.ps1 `
   -ExePath src\ShotLume.App\bin\Debug\net10.0-windows\win-x64\ShotLume.exe `
   -OutputPath artifacts\metrics\debug-idle.json
 ```
@@ -132,7 +132,7 @@ Do not invent a Company value. `GenerateAssemblyCompanyAttribute` is disabled.
 Suggested release tag after user acceptance:
 
 ```powershell
-git tag shotlume-v1.0.0
+git tag shotlume-v1.0.1
 ```
 
 Do not create or push that release tag until acceptance is complete.

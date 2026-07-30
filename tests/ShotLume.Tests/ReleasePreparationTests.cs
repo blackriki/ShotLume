@@ -36,10 +36,10 @@ public sealed class ReleaseMetadataTests
         Assert.AreEqual(
             "\u8F7B\u91CF\u7EA7 Windows \u622A\u56FE\u4E0E\u6807\u6CE8\u5DE5\u5177",
             description?.Description);
-        Assert.AreEqual("1.0.0", BuildInfo.ProductVersion);
+        Assert.AreEqual("1.0.1", BuildInfo.ProductVersion);
         Assert.IsTrue(Regex.IsMatch(
             BuildInfo.InformationalVersion,
-            @"^1\.0\.0\+[0-9a-f]{7}$",
+            @"^1\.0\.1\+[0-9a-f]{7}$",
             RegexOptions.CultureInvariant));
         Assert.IsTrue(Regex.IsMatch(
             BuildInfo.CommitHash,
@@ -55,7 +55,7 @@ public sealed class ReleaseMetadataTests
         logger.Info(BuildInfo.CreateStartupLogMessage(startupMode: true));
 
         var log = File.ReadAllText(Path.Combine(directory.Path, "ShotLume.log"));
-        StringAssert.Contains(log, "Version=1.0.0");
+        StringAssert.Contains(log, "Version=1.0.1");
         StringAssert.Contains(log, $"Commit={BuildInfo.CommitHash}");
         StringAssert.Contains(log, "Startup=True");
     }
@@ -400,10 +400,10 @@ public sealed class ReleaseMetadataTests
         StringAssert.Contains(ignore, "artifacts/");
         StringAssert.Contains(
             packageScript,
-            "ShotLume-1.0.0-win-x64-framework-dependent.zip");
+            "ShotLume-1.0.1-win-x64-framework-dependent.zip");
         StringAssert.Contains(
             packageScript,
-            "ShotLume-1.0.0-win-x64-self-contained.zip");
+            "ShotLume-1.0.1-win-x64-self-contained.zip");
     }
 
     [TestMethod]
@@ -613,7 +613,7 @@ public sealed class ReleaseMetadataTests
         string workingDirectory,
         params string[] arguments)
     {
-        var startInfo = new ProcessStartInfo("powershell.exe")
+        var startInfo = new ProcessStartInfo("pwsh")
         {
             WorkingDirectory = workingDirectory,
             UseShellExecute = false,

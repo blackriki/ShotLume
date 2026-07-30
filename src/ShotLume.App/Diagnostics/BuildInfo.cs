@@ -11,7 +11,7 @@ internal static class BuildInfo
     public static string InformationalVersion { get; } =
         Assembly.GetCustomAttribute<AssemblyInformationalVersionAttribute>()
             ?.InformationalVersion
-        ?? "1.0.0+unknown";
+        ?? "1.0.1+unknown";
 
     public static string CommitHash { get; } = ReadCommitHash();
 
@@ -25,7 +25,7 @@ internal static class BuildInfo
     {
         var version = Assembly.GetName().Version;
         return version is null
-            ? "1.0.0"
+            ? "1.0.1"
             : $"{version.Major}.{version.Minor}.{version.Build}";
     }
 

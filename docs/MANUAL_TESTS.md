@@ -252,7 +252,7 @@ Run this section at 100%, 125%, 150%, and 200% display scaling.
 
 ## P2 Release Package Acceptance
 
-1. Extract `ShotLume-1.0.0-win-x64-self-contained.zip` to a path containing Chinese characters and spaces.
+1. Extract `ShotLume-1.0.1-win-x64-self-contained.zip` to a path containing Chinese characters and spaces.
 2. Run `ShotLume.exe` and confirm no administrator prompt, installer, console, settings window, or capture overlay appears.
 3. Confirm the formal ShotLume tray icon appears, remains clear on both light and dark taskbars after restarting the app, and has tooltip `ShotLume`.
 4. Open Settings and confirm its title bar uses the formal ShotLume app icon.
