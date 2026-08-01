@@ -1652,6 +1652,105 @@ public sealed class OutputTests
     }
 
     [TestMethod]
+    public void ClipboardVerificationRejectsDisposedPngStream()
+    {
+        StaTest.Run(() =>
+        {
+            var bitmap = CreateBitmap();
+            var pngStream = new MemoryStream(PngImageFileService.EncodePng(bitmap), writable: false);
+            var data = ClipboardService.CreateDataObject(bitmap, pngStream, "C:\\Temp\\Screenshot.png");
+            pngStream.Dispose();
+
+            Assert.IsFalse(ClipboardService.ContainsPayload(
+                data,
+                "C:\\Temp\\Screenshot.png"));
+        });
+    }
+
+    [TestMethod]
+    public void ClipboardVerificationRejectsInvalidPngData()
+    {
+        StaTest.Run(() =>
+        {
+            var bitmap = CreateBitmap();
+            using var pngStream = new MemoryStream([1, 2, 3, 4], writable: false);
+            var data = ClipboardService.CreateDataObject(
+                bitmap,
+                pngStream,
+                "C:\\Temp\\Screenshot.png");
+
+            Assert.IsFalse(ClipboardService.ContainsPayload(
+                data,
+                "C:\\Temp\\Screenshot.png"));
+        });
+    }
+
+    [DataTestMethod]
+    [DataRow("mstsc")]
+    [DataRow("MSTSC")]
+    [DataRow("rdpclip")]
+    public void RemoteDesktopClipboardOverwriteIsRestoredDuringGuard(string ownerProcessName)
+    {
+        var now = DateTimeOffset.UtcNow;
+
+        Assert.IsTrue(ClipboardService.ShouldRestoreRemoteDesktopOverwrite(
+            protectedSequence: 100,
+            observedSequence: 101,
+            ownerProcessName,
+            restoreCount: 0,
+            observedAt: now,
+            expiresAt: now + ClipboardService.RemoteDesktopGuardDuration));
+    }
+
+    [TestMethod]
+    public void UnchangedClipboardIsNotRestored()
+    {
+        var now = DateTimeOffset.UtcNow;
+
+        Assert.IsFalse(ClipboardService.ShouldRestoreRemoteDesktopOverwrite(
+            protectedSequence: 100,
+            observedSequence: 100,
+            ownerProcessName: "mstsc",
+            restoreCount: 0,
+            observedAt: now,
+            expiresAt: now + ClipboardService.RemoteDesktopGuardDuration));
+    }
+
+    [TestMethod]
+    public void NonRemoteDesktopClipboardOwnerCancelsRestore()
+    {
+        var now = DateTimeOffset.UtcNow;
+
+        Assert.IsFalse(ClipboardService.ShouldRestoreRemoteDesktopOverwrite(
+            protectedSequence: 100,
+            observedSequence: 101,
+            ownerProcessName: "explorer",
+            restoreCount: 0,
+            observedAt: now,
+            expiresAt: now + ClipboardService.RemoteDesktopGuardDuration));
+    }
+
+    [TestMethod]
+    public void ExpiredOrExhaustedGuardDoesNotRestoreClipboard()
+    {
+        var now = DateTimeOffset.UtcNow;
+        Assert.IsFalse(ClipboardService.ShouldRestoreRemoteDesktopOverwrite(
+            protectedSequence: 100,
+            observedSequence: 101,
+            ownerProcessName: "mstsc",
+            restoreCount: 0,
+            observedAt: now,
+            expiresAt: now - TimeSpan.FromMilliseconds(1)));
+        Assert.IsFalse(ClipboardService.ShouldRestoreRemoteDesktopOverwrite(
+            protectedSequence: 100,
+            observedSequence: 101,
+            ownerProcessName: "mstsc",
+            restoreCount: ClipboardService.MaxRemoteDesktopRestoreAttempts,
+            observedAt: now,
+            expiresAt: now + ClipboardService.RemoteDesktopGuardDuration));
+    }
+
+    [TestMethod]
     public void PngCachePayloadIsCreated()
     {
         StaTest.Run(() =>

@@ -65,7 +65,7 @@ public static class Program
         var cacheService = new CacheCleanupService(cacheDirectory, CachePolicy.Default);
         cacheService.Clean();
 
-        var clipboardService = new ClipboardService();
+        using var clipboardService = new ClipboardService(logger);
         var captureService = new GdiScreenCaptureService(logger);
         var monitorService = new MonitorService();
         var windowHitTestService = new WindowHitTestService();
